@@ -1,0 +1,16 @@
+# Environment of the plot scripts: exact pins, one per package installed.
+# paperkit refuses anything else (a range, a URL), installs these without
+# resolving dependencies, and fails if one is missing, so the set below is
+# the whole environment. Change a version only together with a regeneration
+# of every figure, in the same commit: `paperkit plot`.
+matplotlib==3.11.2
+numpy==2.5.5
+fonttools==4.69.1
+contourpy==1.4.0
+cycler==0.12.1
+kiwisolver==1.5.1
+packaging==26.4
+pillow==13.0.0
+pyparsing==3.3.3
+python-dateutil==4.0.0
+tzdata==2026.6

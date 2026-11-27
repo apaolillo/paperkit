@@ -10,6 +10,19 @@ by key. The configuration says so with \texttt{sort = false}, and the tidy
 check then holds the file to bibtex-tidy's formatting but not to its order.
 Table~\ref{tab:rule} summarizes the page rule the file encodes.
 
+Figure~\ref{fig:pages} is generated. A script draws it from a CSV file,
+and the PDF it writes is committed with the sources. The
+configuration pins the interpreter and every package the script runs with,
+so a co-author who regenerates it gets the same bytes, and the build checks
+that the committed figure is still what the script produces.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics{figures/generated/pages}
+  \caption{A generated figure: the page budget of a twelve-page paper.}
+  \label{fig:pages}
+\end{figure}
+
 \begin{table}[t]
   \caption{The page rule for a USENIX submission, as configured.}
   \label{tab:rule}
