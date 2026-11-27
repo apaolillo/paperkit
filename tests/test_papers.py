@@ -101,7 +101,7 @@ def test_examples_are_ascii_with_final_newlines(name: str) -> None:
     # The source checks paperkit runs on them, applied to everything else in
     # the directory too, README and configuration included. Build output is
     # not tracked and not checked.
-    text = {".tex", ".typ", ".bib", ".toml", ".md", ".txt", ".gitignore"}
+    text = {".tex", ".typ", ".bib", ".toml", ".md", ".txt", ".py", ".csv", ".gitignore"}
     for path in (EXAMPLES / name).rglob("*"):
         if not path.is_file() or path.suffix not in text or "/out/" in str(path):
             continue

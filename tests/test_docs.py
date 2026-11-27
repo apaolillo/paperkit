@@ -18,6 +18,8 @@ from paperkit.config import (
     ChecksConfig,
     PageLimitsConfig,
     PaperkitConfig,
+    PlotEntry,
+    PlotsConfig,
     TexliveConfig,
     TypstConfig,
     UnusedBibConfig,
@@ -31,12 +33,24 @@ pytestmark = pytest.mark.skipif(not DOC.is_file(), reason="docs/ is not in the s
 # root is the resolved project directory, not a config key; profile_name is
 # documented as `name` under [profile]; and the fields holding a nested table
 # are covered by the section test below rather than as keys of their own.
-NOT_KEYS = {"root", "profile_name", "texlive", "typst", "checks", "page_limits", "zip"}
+# `entries` is the [[plots.entry]] tables, whose keys PlotEntry carries.
+NOT_KEYS = {
+    "root",
+    "profile_name",
+    "texlive",
+    "typst",
+    "checks",
+    "page_limits",
+    "zip",
+    "entries",
+}
 
 CONFIGS = (
     PaperkitConfig,
     TexliveConfig,
     TypstConfig,
+    PlotsConfig,
+    PlotEntry,
     ChecksConfig,
     UnusedBibConfig,
     BibtexTidyConfig,
@@ -66,6 +80,7 @@ def test_every_section_is_documented() -> None:
         "docker",
         "texlive",
         "typst",
+        "plots",
         "checks",
         "page_limits",
         "zip",

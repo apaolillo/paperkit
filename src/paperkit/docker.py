@@ -16,8 +16,8 @@ from pathlib import Path
 from pythainer.builders import UbuntuDockerBuilder
 from pythainer.runners import ConcreteDockerRunner
 
-from paperkit import __version__, texlive, typst
-from paperkit.config import PaperkitConfig
+from paperkit import __version__, plots, texlive, typst
+from paperkit.config import PLATFORMS, PaperkitConfig
 from paperkit.profiles import BaseProfile
 
 # Lines of captured build output shown when a quiet image build fails.
@@ -182,7 +182,7 @@ def _typst_layers(
         builder.space()
 
     builder.desc(f"Install typst {tc.version}" + (" from source" if tc.build_from_source else ""))
-    builder.run_multiple(typst.install_commands(tc, typst.host_arch()))
+    builder.run_multiple(typst.install_commands(tc, image_arch(config)))
     # Fonts installed into the image (profile and extra packages) are part of
     # the pinned environment, unlike a host's: make them visible to a build
     # that otherwise ignores system fonts. Debian puts font packages under
@@ -203,6 +203,38 @@ def _typst_layers(
     builder.space()
 
 
+def image_arch(config: PaperkitConfig) -> str:
+    """Architecture of the image: [docker] platform if set, else this machine's."""
+    if config.platform:
+        return PLATFORMS[config.platform]
+    return typst.host_arch()
+
+
+def _plots_layers(builder: UbuntuDockerBuilder, config: PaperkitConfig) -> None:
+    """uv, the declared CPython and the pinned packages, baked into the image.
+
+    The requirements file is copied in, so the layer's cache key is its
+    content plus the [plots] pins: it rebuilds when they change and only then.
+    """
+    pc = config.plots
+    if pc is None:
+        return
+    builder.desc("Prerequisites for the plot environment")
+    builder.add_packages(["ca-certificates", "curl"])
+    builder.space()
+
+    builder.desc(f"Plot environment (uv {pc.uv}, CPython {pc.python}, {pc.requirements})")
+    builder.env("UV_PYTHON_INSTALL_DIR", plots.IMAGE_PYTHONS)
+    builder.env("UV_LINK_MODE", "copy")
+    builder.copy(
+        source=config.root / pc.requirements,
+        destination=Path(plots.IMAGE_REQUIREMENTS),
+    )
+    builder.run_multiple(plots.image_commands(pc, config.root, image_arch(config)))
+    builder.env(plots.VENV_VAR, plots.IMAGE_VENV)
+    builder.space()
+
+
 def make_builder(config: PaperkitConfig) -> UbuntuDockerBuilder:
     """Assemble the image definition (Dockerfile + build context) for *config*."""
     from paperkit.profiles import get_profile
@@ -212,7 +244,14 @@ def make_builder(config: PaperkitConfig) -> UbuntuDockerBuilder:
 
     builder = UbuntuDockerBuilder(
         tag=config.image_name,
-        ubuntu_base_tag=config.base_image,
+        # The base tag ends up in the FROM line as it is, which is where a
+        # platform goes; the whole image, TeX Live included, is then built
+        # for it.
+        ubuntu_base_tag=(
+            f"--platform={config.platform} {config.base_image}"
+            if config.platform
+            else config.base_image
+        ),
     )
     builder.space()
 
@@ -264,6 +303,11 @@ def make_builder(config: PaperkitConfig) -> UbuntuDockerBuilder:
         builder.desc("Install project-specific extra packages")
         builder.add_packages(config.extra_packages)
         builder.space()
+
+    # After everything a sibling project shares, so the TeX Live layers stay
+    # common to projects with and without plots.
+    if config.plots is not None:
+        _plots_layers(builder, config)
 
     # bibtex-tidy
     if config.checks.bibtex_tidy.enabled:
@@ -323,6 +367,7 @@ def run_in_docker(
         name=f"{config.image_name}-run",
         volumes=container_volumes(config),
         environment_variables=env or {},
+        other_options=[f"--platform={config.platform}"] if config.platform else [],
         workdir=CONTAINER_WORKDIR,
         tty=True,
         interactive=interactive,

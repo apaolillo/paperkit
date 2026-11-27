@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from paperkit import pages, texlive, typst
+from paperkit import pages, plots, texlive, typst
 from paperkit.builder import BuildResult
 from paperkit.config import PaperkitConfig
 
@@ -616,6 +616,85 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
         tmp_path.unlink(missing_ok=True)
 
     return result
+
+
+PLOTS_CHECK = "Plots"
+
+
+def summarize_plot_run(run: "plots.PlotRun") -> CheckResult:
+    """A plot check's outcome as a report row.
+
+    A script that fails or does not produce a declared file is an error. A
+    figure that differs from its regeneration is a warning, as is a committed
+    figure no entry produces: the paper builds, but what is committed is not
+    what the scripts make.
+    """
+    files = run.files
+    result = CheckResult(PLOTS_CHECK)
+    for entry_run in run.entries:
+        if entry_run.returncode != 0:
+            result.status = CheckStatus.ERROR
+            result.messages.append(
+                f"{entry_run.entry.name}: {entry_run.entry.script} exited {entry_run.returncode}"
+            )
+            result.messages += [f"  {line}" for line in entry_run.output.splitlines()[-8:]]
+        for state in entry_run.files:
+            if state.status == "missing":
+                result.status = CheckStatus.ERROR
+                result.messages.append(f"{entry_run.entry.name}: did not produce {state.path}")
+    identical = sum(1 for f in files if f.status == "identical")
+    if result.status == CheckStatus.ERROR:
+        result.messages.insert(0, "a plot script failed")
+        return result
+    summary = f"{identical}/{len(files)} identical to the committed figures"
+    details: list[str] = []
+    for state in run.changed:
+        if state.status == "differs":
+            details.append(
+                f"{state.path} differs: committed {(state.committed_sha256 or '')[:12]}, "
+                f"regenerated {(state.sha256 or '')[:12]}"
+            )
+        else:
+            details.append(f"{state.path} is not committed")
+    if run.kept is not None:
+        details.append(f"regenerated copies kept in {run.kept}")
+    details += [
+        f"{path} was written by a script but is not a declared output" for path in run.undeclared
+    ]
+    details += [f"{path} is committed but no entry produces it" for path in run.leftovers]
+    if details:
+        result.status = CheckStatus.WARNING
+    notes = [f"note: {path} is not used by any source file" for path in run.unused]
+    result.messages = [summary, *details, *notes]
+    result.show_details = bool(notes)
+    return result
+
+
+def check_plots(config: PaperkitConfig) -> CheckResult:
+    """Regenerate every [plots] figure and compare with the committed files.
+
+    Uses the environment that exists (the image's, or a host one made by
+    `paperkit plot --no-docker`); a build never creates one, since that
+    needs the network.
+    """
+    try:
+        python = plots.find_python(config, create=False)
+        if python is None:
+            return CheckResult(
+                PLOTS_CHECK,
+                CheckStatus.SKIPPED,
+                ["Skipped (no plot environment here; run `paperkit plot --no-docker` once)"],
+            )
+        return summarize_plot_run(plots.run_plots(config, python, check=True))
+    except plots.PlotsError as e:
+        return CheckResult(PLOTS_CHECK, CheckStatus.ERROR, [str(e)])
+
+
+def project_plot_checks(config: PaperkitConfig) -> list[CheckResult]:
+    """The Plots check, when the project has plots and asks for it."""
+    if config.plots is None or not config.checks.plots:
+        return []
+    return [check_plots(config)]
 
 
 def run_all_checks(

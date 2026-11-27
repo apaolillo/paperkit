@@ -31,6 +31,9 @@ _STATUS_STYLE: dict[CheckStatus, tuple[str, str, str]] = {
     CheckStatus.ERROR: ("\u274c", _RED, "FAIL"),
 }
 
+# Name of the project-wide plot check, shown in a block of its own.
+_PLOTS = "Plots"
+
 
 def _styled(text: str, *codes: str) -> str:
     return "".join(codes) + text + _RESET
@@ -220,12 +223,16 @@ def print_multi_summary(
     *shared* holds project-wide results (bibliography checks, one per bib
     file), printed once in their own block and included in the verdict.
     """
-    if shared:
-        print(_styled("  Bibliography", _BOLD))
-        print()
-        _print_details(shared)
-        _print_rows(shared)
-        print()
+    shared = shared or []
+    plot_results = [cr for cr in shared if cr.name == _PLOTS]
+    bib_results = [cr for cr in shared if cr.name != _PLOTS]
+    for title, block in (("Bibliography", bib_results), ("Plots", plot_results)):
+        if block:
+            print(_styled(f"  {title}", _BOLD))
+            print()
+            _print_details(block)
+            _print_rows(block)
+            print()
 
     print(_styled("  Per-project summary", _BOLD))
     print()
@@ -261,9 +268,11 @@ def print_multi_summary(
         f"{counts[CheckStatus.ERROR]} fail",
     ]
     breakdown = ", ".join(parts)
-    shared_worst = _worst_status(shared or [])
-    if shared_worst != CheckStatus.CLEAN:
-        breakdown += f"; bibliography: {_STATUS_STYLE[shared_worst][2]}"
+    shared_worst = _worst_status(shared)
+    for label, block in (("bibliography", bib_results), ("plots", plot_results)):
+        worst = _worst_status(block)
+        if worst != CheckStatus.CLEAN:
+            breakdown += f"; {label}: {_STATUS_STYLE[worst][2]}"
     if failed:
         verdict = _styled(
             f"  \U0001f4a5 {failed}/{n} project(s) failed to build  ({breakdown})",

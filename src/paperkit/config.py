@@ -10,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from paperkit import reproducible, typst
+from paperkit import plots, reproducible, typst
+from paperkit.plots import PlotEntry, PlotsConfig  # noqa: F401
 from paperkit.profiles import get_profile
 from paperkit.typst import TypstConfig
 
@@ -46,6 +47,9 @@ class ChecksConfig:
     no_type3: bool = True
     overfull_boxes: bool = True
     bibtex_tidy: BibtexTidyConfig = field(default_factory=BibtexTidyConfig)
+    # Regenerate the [plots] figures and compare them with the committed
+    # ones on every build. Off by default: it adds the scripts' run time.
+    plots: bool = False
 
 
 @dataclass
@@ -130,12 +134,18 @@ class PaperkitConfig:
     image_name: str = "paperkit-builder"
     extra_packages: list[str] = field(default_factory=list)
     debconf_selections: list[str] = field(default_factory=list)
+    # Platform the image is built and run for ("linux/amd64"), by emulation
+    # where the machine is another one. None = the machine's own.
+    platform: str | None = None
 
     # [texlive]
     texlive: TexliveConfig = field(default_factory=TexliveConfig)
 
     # [typst]
     typst: TypstConfig = field(default_factory=TypstConfig)
+
+    # [plots]; None when the project declares no plots.
+    plots: PlotsConfig | None = None
 
     # [checks]
     checks: ChecksConfig = field(default_factory=ChecksConfig)
@@ -166,6 +176,9 @@ class PaperkitConfig:
 
 
 ENGINES = ("pdflatex", "lualatex", "xelatex", "typst")
+
+# Image platforms, and the architecture name release tarballs use for each.
+PLATFORMS = {"linux/amd64": "x86_64", "linux/arm64": "aarch64"}
 
 TEXLIVE_SCHEMES = (
     "basic",
@@ -454,6 +467,13 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
     for key in ("base_image", "image_name", "extra_packages", "debconf_selections"):
         if key in docker:
             setattr(cfg, key, docker[key])
+    if "platform" in docker:
+        platform = docker["platform"]
+        if not isinstance(platform, str) or platform not in PLATFORMS:
+            raise ValueError(
+                f"[docker] platform: expected one of {', '.join(PLATFORMS)}, got {platform!r}",
+            )
+        cfg.platform = platform
     if "image_name" not in docker and cfg.is_typst:
         # A Typst image has no TeX Live; sharing a tag with LaTeX projects
         # would make the two kinds of project rebuild each other's image.
@@ -465,6 +485,10 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
     # [typst]
     cfg.typst = parse_typst(raw.get("typst", {}))
 
+    # [plots]
+    if "plots" in raw:
+        cfg.plots = plots.parse_plots(raw["plots"])
+
     # [checks]
     checks_raw = raw.get("checks", {})
     checks = ChecksConfig()
@@ -475,6 +499,7 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
         "font_embedding",
         "no_type3",
         "overfull_boxes",
+        "plots",
     )
     for key in check_keys:
         if key in checks_raw:

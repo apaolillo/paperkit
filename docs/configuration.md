@@ -65,6 +65,7 @@ will not be reproducible.
 | `image_name` | string | `"paperkit-builder"`, `"paperkit-typst-builder"` for Typst | Tag of the built image |
 | `extra_packages` | list | `[]` | Extra APT packages for this project |
 | `debconf_selections` | list | `[]` | debconf answers pre-seeded before those packages install |
+| `platform` | string | the machine's own | `"linux/amd64"` or `"linux/arm64"`: build and run the image for that platform |
 
 Every engine, biber, and all the check tools are installed regardless of what
 the config selects, so switching engine or bib backend never needs an image
@@ -82,6 +83,11 @@ instance accepting a font licence:
 extra_packages = ["ttf-mscorefonts-installer"]
 debconf_selections = ["ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true"]
 ```
+
+`platform` is for a project whose authors work on machines of different
+architectures and need the same bytes from all of them, which matters for
+generated figures (see `[plots]`). On a machine of another architecture the
+image then runs under emulation: slower, TeX Live included, and identical.
 
 ## [texlive]
 
@@ -162,6 +168,102 @@ the image, and takes minutes rather than seconds, so the release binary is the
 default. `passes`, `bibtex`, `biber` and `[zip] include_bbl` mean nothing to a
 Typst build (one pass, bibliography built in) and are ignored with a note.
 
+## [plots]
+
+Optional. A project that has it declares how its figures are generated, and
+`paperkit plot` regenerates them the same way on every machine. A project
+without it gets the image and the builds it had before.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `python` | `"X.Y.Z"` | required | Exact CPython the scripts run with, installed by uv |
+| `requirements` | string | required | Requirements file of exact pins, relative to the root |
+| `uv` | `"X.Y.Z"` | the release verified for this paperkit | uv release installed in the image |
+| `uv_sha256` | 64 hex chars | known for the default version | Checksum of the uv tarball for the image's architecture; required for any other version |
+| `ignore` | list | `[]` | Glob patterns for committed files next to the outputs that no entry is expected to produce |
+
+Each run of a script is a `[[plots.entry]]` table, run in the order written:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | What `paperkit plot NAME` selects; unique |
+| `script` | string | required | The Python script, relative to the root |
+| `args` | list | `[]` | Its arguments, verbatim; paths are relative to the root, where it runs |
+| `outputs` | list | required | Every file the run must produce, relative to the root; no two entries share one |
+| `env` | table | `{}` | Extra environment variables for this run |
+
+```toml
+[plots]
+python = "3.14.4"
+requirements = "figures/scripts/requirements.txt"
+ignore = ["figures/generated/draft-*.pdf"]
+
+[[plots.entry]]
+name = "overhead"
+script = "figures/scripts/plot_overhead.py"
+args = ["figures/data/overhead.csv", "figures/generated/overhead.pdf", "--height", "2.7"]
+outputs = ["figures/generated/overhead.pdf"]
+```
+
+Unknown keys are an error, in the table and in an entry.
+
+**The environment.** Two machines with different versions of Python or
+matplotlib produce the same figure and different bytes, and a binary
+conflict in git each time someone regenerates. So nothing about the
+environment is left to the machine. `python` is one exact version, never a
+range, and uv installs that CPython itself: the one in the base image or on
+the host is not used, so the version does not move when they do. Every line
+of `requirements` must be an exact pin, `name==version`; a range, a URL, an
+include or an editable install is refused. The packages are installed
+without resolving dependencies and the result is then checked for
+completeness, so a dependency the file does not pin is an error, not
+something downloaded on the day. If every line also carries `--hash`
+options, as `uv pip compile --generate-hashes` writes them, the install
+requires them; hashes on some lines only are refused.
+
+By default the environment is a layer of the project's image, built once and
+rebuilt only when `python`, `requirements` (the file's content) or `uv`
+change. It sits after TeX Live, so projects with and without plots still
+share those layers. `paperkit plot --no-docker` uses a uv environment on the
+host instead, under `~/.cache/paperkit/plots/`, keyed by the interpreter and
+the requirements; it needs uv, and refuses to run without it rather than
+fall back to another Python. Once an environment exists, nothing goes
+online.
+
+**The run.** Scripts run from the project root with `SOURCE_DATE_EPOCH` set
+from `[build] source_date_epoch`, so a script can date its PDF from it
+instead of repeating the date, and with `PYTHONHASHSEED=0`, `TZ=UTC`,
+`MPLBACKEND=Agg`, a throwaway `MPLCONFIGDIR` and no bytecode written. They
+do not run in the working tree but in a shadow of it: the directories that
+hold declared outputs are real there, everything else is a link to the
+original. `paperkit plot` then copies back the outputs whose bytes changed,
+and only if every selected entry succeeded and produced all its outputs;
+an unchanged figure is not rewritten. `paperkit plot --check` copies nothing
+back: it reports each output as identical, different or not committed, exits
+1 unless all are identical, and keeps the regenerated copy of each differing
+file under `<output_dir>/plots-check/` for a look side by side.
+
+Three things are reported next to the comparison. A file a script wrote
+next to its outputs without declaring it, which stays out of the working
+tree. A committed file with the extension of the outputs, in a directory
+holding some, that no entry produces: usually a figure whose script was
+dropped; `ignore` excuses it. Both are warnings, and fail `--strict`. An
+output whose name appears in no source file is a note and nothing more.
+
+A project that commits its figures wants a fixed `source_date_epoch`, an
+epoch or a date. With `"git"`, the default, a script that dates its output
+from `SOURCE_DATE_EPOCH` produces different bytes after every commit, and
+`paperkit plot` says so.
+
+`[checks] plots = true` runs the check on every `paperkit build` and
+`paperkit check`. It is off by default because it adds the run time of the
+scripts to every build.
+
+Byte identity holds between machines of one architecture. numpy and
+matplotlib ship different compiled code for x86_64 and arm64, and the last
+bit of a floating-point result can differ; `[docker] platform` makes every
+machine use the same one.
+
 ## [checks]
 
 | Key | Type | Default | Meaning |
@@ -174,6 +276,7 @@ Typst build (one pass, bibliography built in) and are ignored with a note.
 | `overfull_boxes` | bool | `true` | Count overfull and underfull boxes |
 | `unused_bib` | bool or table | `true` | Report bibliography entries nothing cites |
 | `bibtex_tidy` | table | see below | Check the bibliography's formatting |
+| `plots` | bool | `false` | Regenerate the `[plots]` figures and compare them with the committed ones |
 
 `[checks.unused_bib]`:
 

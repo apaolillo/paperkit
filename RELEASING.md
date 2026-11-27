@@ -14,6 +14,9 @@ Prereqs:
 - `texlive.KNOWN_GOOD_SNAPSHOT` / `KNOWN_GOOD_TLPDB_SHA512` have been bumped
   to a snapshot verified with an image build (`paperkit texlive-update` on a
   project, then `paperkit build`), so `paperkit init` pins something current.
+- `plots.KNOWN_GOOD_UV` / `KNOWN_GOOD_UV_SHA256` and `typst.KNOWN_GOOD_VERSION` /
+  `KNOWN_GOOD_SHA256` name releases verified with the fixture builds; bump
+  them when a newer one has been through `scripts/build_fixtures.sh --docker`.
 - [uv](https://docs.astral.sh/uv/) is installed.
 
 Versioning Tag format: `v0.X.Y`

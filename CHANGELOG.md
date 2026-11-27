@@ -5,6 +5,26 @@ All notable changes to paperkit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `paperkit plot` and a `[plots]` section: a project declares the exact
+  CPython, a requirements file of exact pins and the script runs that
+  produce its figures, and every machine regenerates the same bytes. The
+  environment is a layer of the project's image, made by a uv pinned by
+  version and checksum that installs the declared CPython itself, with the
+  packages installed without dependency resolution and then checked for
+  completeness; `--no-docker` uses a uv environment on the host and refuses
+  to run without uv. Scripts run in a shadow of the project with
+  `SOURCE_DATE_EPOCH` from `[build] source_date_epoch`; figures whose bytes
+  changed are copied back, all or none. `paperkit plot --check` compares a
+  regeneration with the committed files, keeps the differing copies under
+  the build directory, and exits 1 on a difference. `[checks] plots = true`
+  runs it on every build. Leftover figures no entry produces are reported.
+- `[docker] platform` builds and runs the image for one platform on every
+  machine, for authors on different architectures who need identical bytes.
+
 ## [0.2.0] - 2026-10-25
 
 ### Changed

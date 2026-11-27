@@ -6,6 +6,7 @@
 import io
 import json
 import os
+import platform
 import shlex
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -192,7 +193,7 @@ def _build_host(
     """Build *targets* directly on the host (parallel by default for several)."""
     from paperkit.bibliography import project_bib_checks
     from paperkit.builder import BuildResult, build_paper
-    from paperkit.checks import CheckResult, run_all_checks
+    from paperkit.checks import CheckResult, project_plot_checks, run_all_checks
     from paperkit.report import (
         exit_code,
         get_environment_info,
@@ -211,6 +212,7 @@ def _build_host(
         if result.success:
             env_info = get_environment_info(config, result)
             bib_results = project_bib_checks(config, {main: result}, focus=[main])
+            bib_results += project_plot_checks(config)
             check_results = run_all_checks(config, result, bib_results)
             print_report(result, check_results, env_info=env_info)
             runs.append((main, result, check_results))
@@ -253,6 +255,7 @@ def _build_host(
     built = {m: r for m, r, _ in runs if r.success}
     failed = {m for m, r, _ in runs if not r.success}
     shared = project_bib_checks(config, built, focus=targets, failed=failed)
+    shared += project_plot_checks(config)
     print_multi_summary(runs, shared)
 
     every_target_built = all(r.success for _, r, _ in runs)
@@ -358,7 +361,7 @@ def _check_host(config: PaperkitConfig, targets: list[str], strict: bool = False
     """Run checks on the host, with the host's tools."""
     from paperkit.bibliography import project_bib_checks
     from paperkit.builder import BuildResult
-    from paperkit.checks import CheckResult, run_all_checks
+    from paperkit.checks import CheckResult, project_plot_checks, run_all_checks
     from paperkit.report import (
         exit_code,
         get_environment_info,
@@ -392,6 +395,7 @@ def _check_host(config: PaperkitConfig, targets: list[str], strict: bool = False
     # several, they are shown once for the project after the per-target reports.
     single = len(outputs) == 1
     bib_results = project_bib_checks(config, outputs, focus=list(outputs))
+    bib_results += project_plot_checks(config)
 
     runs: list[tuple[str, BuildResult, list[CheckResult]]] = []
     for main, result in outputs.items():
@@ -436,6 +440,155 @@ def zip_cmd(ctx: click.Context, bbl: bool | None) -> None:
     for warning in result.warnings:
         click.echo(f"  {_DIM}warning: {warning}{_RESET}")
     print_zip_summary(result.path)
+
+
+@main.command()
+@click.argument("names", nargs=-1)
+@click.option(
+    "--check",
+    "check_only",
+    is_flag=True,
+    help="Regenerate aside and compare with the committed figures; change nothing",
+)
+@click.option("--no-docker", is_flag=True, help="Use a uv environment on this host")
+@click.option("--strict", is_flag=True, help="Also fail on warnings (leftover figures, ...)")
+@click.pass_context
+def plot(
+    ctx: click.Context,
+    names: tuple[str, ...],
+    check_only: bool,
+    no_docker: bool,
+    strict: bool,
+) -> None:
+    """Regenerate the figures declared under [plots].
+
+    With no NAMES, runs every [[plots.entry]] in order; NAMES selects some.
+    The scripts run with the declared interpreter and the pinned packages,
+    never another Python, in a shadow of the project: figures whose bytes
+    changed are copied back, and only if every entry succeeded. --check
+    copies nothing back; it reports each figure as identical or not and
+    exits 1 on a difference.
+    """
+    config = _get_config(ctx)
+    if config.plots is None:
+        click.echo("No [plots] section in .paperkit.toml; nothing to plot.", err=True)
+        sys.exit(1)
+
+    from paperkit import plots
+
+    try:
+        plots.select(config.plots, names)
+        plots.read_pins(config.root / config.plots.requirements)
+    except plots.PlotsError as e:
+        click.echo(f"  {e}", err=True)
+        sys.exit(1)
+
+    # Said once, on the host: inside the container the timestamp arrives
+    # through the environment and looks fixed.
+    if config.source_date_epoch == "git" and reproducible.EPOCH_VAR not in os.environ:
+        click.echo(
+            f'  {_DIM}warning: [build] source_date_epoch is "git": a figure dated from '
+            f"SOURCE_DATE_EPOCH changes with every commit; set a fixed date{_RESET}"
+        )
+
+    if no_docker:
+        _plot_host(config, names, check_only, strict)
+        return
+
+    from paperkit.docker import build_image, run_in_docker
+
+    click.echo(_header("\U0001f433 Building Docker image ..."))
+    build_image(config, verbose=ctx.obj["verbose"])
+    source_date = reproducible.resolve(config.source_date_epoch, config.root)
+    if source_date.warning:
+        click.echo(f"  {_DIM}warning: {source_date.warning}{_RESET}")
+    rc = run_in_docker(
+        config,
+        "paperkit plot --no-docker"
+        f"{' --check' if check_only else ''}{' --strict' if strict else ''}{_shell_args(names)}",
+        verbose=ctx.obj["verbose"],
+        env={reproducible.EPOCH_VAR: str(source_date.epoch)},
+    )
+    if rc:
+        sys.exit(rc)
+
+
+_PLOT_MARKS = {
+    "identical": ("\033[32m", "identical"),
+    "differs": ("\033[33m", "differs"),
+    "new": ("\033[33m", "not committed"),
+    "missing": ("\033[31m", "not produced"),
+}
+
+
+def _plot_host(
+    config: PaperkitConfig, names: tuple[str, ...], check_only: bool, strict: bool
+) -> None:
+    """Run the plot entries with the environment of this machine or this image."""
+    from paperkit import plots
+    from paperkit.checks import CheckStatus, summarize_plot_run
+
+    pc = config.plots
+    if pc is None:
+        return
+    try:
+        python = plots.find_python(config, create=True)
+        if python is None:  # create=True makes one or raises
+            raise plots.PlotsError("no plot environment")
+        pins = plots.read_pins(config.root / pc.requirements)
+        verb = "Checking" if check_only else "Generating"
+        click.echo(
+            _header(
+                f"\U0001f4ca {verb} plots (CPython {pc.python}, "
+                f"{len(pins.names)} pinned package(s), {platform.machine()}) ..."
+            )
+        )
+        run = plots.run_plots(config, python, names, check=check_only)
+    except plots.PlotsError as e:
+        click.echo(f"  {e}", err=True)
+        sys.exit(1)
+
+    for entry_run in run.entries:
+        ok = "\033[32m\u2714\033[0m" if entry_run.ok else "\033[31m\u2718\033[0m"
+        click.echo(f"  {ok} {entry_run.entry.name}")
+        for state in entry_run.files:
+            color, label = _PLOT_MARKS[state.status]
+            if state.path in run.written:
+                label = "updated" if state.status == "differs" else "created"
+            click.echo(f"      {color}{label:<13}{_RESET} {state.path}")
+            if state.status == "differs":
+                click.echo(
+                    f"      {_DIM}committed   sha256 {state.committed_sha256}{_RESET}\n"
+                    f"      {_DIM}regenerated sha256 {state.sha256}{_RESET}"
+                )
+        if entry_run.returncode != 0:
+            click.echo(f"      exited {entry_run.returncode}")
+            for line in entry_run.output.splitlines()[-15:]:
+                click.echo(f"      {_DIM}{line}{_RESET}")
+    click.echo()
+
+    summary = summarize_plot_run(run)
+    for message in summary.messages[1:] if summary.status != CheckStatus.ERROR else []:
+        click.echo(f"  {message}")
+    if not run.ok:
+        click.echo("  \U0001f4a5 A plot script failed; the working tree was not changed.")
+        sys.exit(1)
+    changed = run.changed
+    total = len(run.files)
+    if check_only:
+        if changed:
+            click.echo(
+                f"  \u26a0\ufe0f  {len(changed)}/{total} figure(s) differ from the committed "
+                f"ones ({platform.machine()}); the committed files were not touched."
+            )
+            sys.exit(1)
+        click.echo(f"  \u2728 {total}/{total} figure(s) identical to the committed ones.")
+    elif run.written:
+        click.echo(f"  \u2705 {len(run.written)}/{total} figure(s) written, the rest unchanged.")
+    else:
+        click.echo(f"  \u2728 {total}/{total} figure(s) unchanged.")
+    if strict and summary.status != CheckStatus.CLEAN:
+        sys.exit(1)
 
 
 @main.command()
