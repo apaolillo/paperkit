@@ -4,7 +4,9 @@
 """Docker image building and container execution via pythainer."""
 
 import contextlib
+import importlib.metadata
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -76,6 +78,49 @@ _PAPERKIT_SRC_FILES = ("pyproject.toml", "README.md", "LICENSE", "src")
 def _is_source_checkout() -> bool:
     """True when paperkit runs from a source tree rather than an installed wheel."""
     return all((_PAPERKIT_SRC_ROOT / name).exists() for name in _PAPERKIT_SRC_FILES)
+
+
+def _is_index_install() -> bool:
+    """True when this paperkit was installed from a package index.
+
+    pip records where anything else came from (a git URL, a directory, a
+    wheel file) in direct_url.json (PEP 610). Only an index install can be
+    repeated in the image by version: any other may be unreleased code that
+    still carries the number of the last release.
+    """
+    try:
+        dist = importlib.metadata.distribution("paperkit")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return dist.read_text("direct_url.json") is None
+
+
+def _installed_pyproject() -> str:
+    """A minimal pyproject.toml for the installed package, from its metadata.
+
+    An installed copy has its code and its metadata but not the file pip
+    builds from; this is enough of one to install that same code elsewhere.
+    """
+    requires = importlib.metadata.requires("paperkit") or []
+    # Requirements behind an extra are not what the installed copy runs with.
+    dependencies = [r for r in requires if "extra ==" not in r]
+    lines = [
+        "[build-system]",
+        'requires = ["hatchling"]',
+        'build-backend = "hatchling.build"',
+        "",
+        "[project]",
+        'name = "paperkit"',
+        f'version = "{__version__}"',
+        f"dependencies = {json.dumps(dependencies)}",
+        "",
+        "[project.scripts]",
+        'paperkit = "paperkit.cli:main"',
+        "",
+        "[tool.hatch.build.targets.wheel]",
+        'packages = ["src/paperkit"]',
+    ]
+    return "\n".join(lines) + "\n"
 
 
 @contextlib.contextmanager
@@ -322,9 +367,25 @@ def make_builder(config: PaperkitConfig) -> UbuntuDockerBuilder:
         for name in _PAPERKIT_SRC_FILES:
             builder.copy(source=_PAPERKIT_SRC_ROOT / name, destination=CONTAINER_PAPERKIT / name)
         builder.run(f"pip install --break-system-packages {CONTAINER_PAPERKIT}")
-    else:
-        # Installed from a package index: install the same version in the image.
+    elif _is_index_install():
+        # A release: the same version from the index is the same code.
         builder.run(f"pip install --break-system-packages paperkit=={__version__}")
+    else:
+        # Installed from a git URL, a directory or a file: possibly unreleased
+        # code under the last release's number, so the version says nothing.
+        # The image gets the installed package itself, the code this process
+        # is running.
+        builder.copy(
+            source=Path(__file__).resolve().parent,
+            destination=CONTAINER_PAPERKIT / "src" / "paperkit",
+        )
+        builder.run(
+            # One line in the Dockerfile: printf turns the escapes back into
+            # the file's newlines.
+            f"printf '%b' {shlex.quote(_installed_pyproject().replace(chr(10), '\\n'))}"
+            f" > {CONTAINER_PAPERKIT}/pyproject.toml"
+            f" && pip install --break-system-packages {CONTAINER_PAPERKIT}"
+        )
     builder.space()
 
     builder.desc("Set working directory")

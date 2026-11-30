@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `[docker] platform` builds and runs the image for one platform on every
   machine, for authors on different architectures who need identical bytes.
 
+### Fixed
+
+- A paperkit installed from a git URL, a directory or a file now puts its
+  own code in the image. It used to install its version number from PyPI,
+  so unreleased code carrying the last release's number ran an older
+  paperkit inside the container, which failed on anything new (`No such
+  command 'plot'`). Only an install from a package index is repeated by
+  version.
+
 ## [0.2.0] - 2026-10-25
 
 ### Changed
