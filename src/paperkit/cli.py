@@ -156,7 +156,57 @@ def shell(ctx: click.Context) -> None:
     click.echo(_header("\U0001f433 Building Docker image ..."))
     build_image(config, verbose=verbose)
     click.echo(_header("\U0001f4bb Opening shell (project mounted at /paper) ..."))
-    run_in_docker(config, "bash", interactive=True, verbose=verbose)
+    # The image has no git: hand over the timestamp, so a build started by
+    # hand in the shell is pinned like one started from outside.
+    source_date = reproducible.resolve(config.source_date_epoch, config.root)
+    run_in_docker(
+        config,
+        "bash",
+        interactive=True,
+        verbose=verbose,
+        env=reproducible.container_env(source_date),
+    )
+
+
+@main.command()
+@click.option("-q", "--quiet", is_flag=True, help="Print the image tag on stdout, nothing else")
+@click.option(
+    "--dockerfile",
+    is_flag=True,
+    help="Print the Dockerfile that would be built, and build nothing",
+)
+@click.option("--no-cache", is_flag=True, help="Rebuild every layer (docker build --no-cache)")
+@click.option("--pull", is_flag=True, help="Fetch the newest base image (docker build --pull)")
+@click.pass_context
+def image(ctx: click.Context, quiet: bool, dockerfile: bool, no_cache: bool, pull: bool) -> None:
+    """Build the project's Docker image and stop there.
+
+    The image is the one `paperkit build` runs in: described by
+    .paperkit.toml, tagged with [docker] image_name. For a pipeline whose
+    first job builds and pushes the image and whose second job runs in it:
+
+        docker tag "$(paperkit image -q)" registry/name:latest
+
+    With -q the tag is all that reaches stdout; with -q and -v the build
+    output goes to stderr. Tagging for a registry and pushing stay with the
+    caller.
+    """
+    from paperkit.docker import build_image, render_dockerfile
+
+    config = _get_config(ctx)
+    if dockerfile:
+        click.echo(render_dockerfile(config), nl=False)
+        return
+    if not quiet:
+        click.echo(_header("\U0001f433 Building Docker image ..."))
+    tag = build_image(
+        config,
+        verbose=ctx.obj["verbose"],
+        no_cache=no_cache,
+        pull=pull,
+        stdout_is_data=quiet,
+    )
+    click.echo(tag if quiet else f"  \033[32m\u2714\033[0m {tag}")
 
 
 def _run_one(config: PaperkitConfig, main: str) -> dict:
@@ -300,7 +350,7 @@ def _build_docker(
         f"paperkit build --no-docker --jobs {jobs}"
         f"{' --strict' if strict else ''}{_shell_args(names)}",
         verbose=verbose,
-        env=reproducible.build_env(source_date),
+        env=reproducible.container_env(source_date),
     )
     if rc:
         sys.exit(rc)
@@ -507,7 +557,7 @@ def plot(
         "paperkit plot --no-docker"
         f"{' --check' if check_only else ''}{' --strict' if strict else ''}{_shell_args(names)}",
         verbose=ctx.obj["verbose"],
-        env={reproducible.EPOCH_VAR: str(source_date.epoch)},
+        env=reproducible.container_env(source_date),
     )
     if rc:
         sys.exit(rc)

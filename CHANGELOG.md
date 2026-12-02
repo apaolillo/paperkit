@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A build with no timestamp to pin itself to (`[build] source_date_epoch =
+  "git"`, no git repository and no `SOURCE_DATE_EPOCH`) now reports a
+  `Source date` warning instead of a dim line above the report, so
+  `--strict` exits 1 on a PDF that is not byte-reproducible. A job running
+  inside the image is where this happens: export `SOURCE_DATE_EPOCH` there,
+  or set a fixed date.
+
 ### Added
 
+- `paperkit image` builds the project's Docker image and stops there, for a
+  pipeline whose first job builds and pushes the image and whose second job
+  runs in it. `-q` prints the image tag and nothing else on stdout, with
+  the build's output on stderr under `-v`; `--dockerfile` prints the
+  Dockerfile without building; `--no-cache` and `--pull` are passed to
+  `docker build`. `docs/ci.md` has the pipeline, in one job and in two.
+- `paperkit shell` hands the build timestamp to the container, so a build
+  started by hand in the shell is pinned like one started from outside.
 - `paperkit plot` and a `[plots]` section: a project declares the exact
   CPython, a requirements file of exact pins and the script runs that
   produce its figures, and every machine regenerates the same bytes. The

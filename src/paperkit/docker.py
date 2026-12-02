@@ -15,7 +15,7 @@ import tempfile
 from collections.abc import Generator
 from pathlib import Path
 
-from pythainer.builders import UbuntuDockerBuilder
+from pythainer.builders import UbuntuDockerBuilder, render_dockerfile_content
 from pythainer.runners import ConcreteDockerRunner
 
 from paperkit import __version__, plots, texlive, typst
@@ -173,8 +173,45 @@ def _quiet_stdout(verbose: bool) -> Generator[None]:
         sys.stdout = old_stdout
 
 
-def build_image(config: PaperkitConfig, verbose: bool = False) -> str:
-    """Build the Docker image and return its tag."""
+@contextlib.contextmanager
+def _stdout_to_stderr() -> Generator[None]:
+    """Send what the build prints on stdout to stderr instead.
+
+    For a caller whose own stdout is data (the image tag): the build's
+    command lines still show, on the stream where its progress already goes.
+    """
+    old_stdout = sys.stdout
+    sys.stdout = sys.stderr
+    try:
+        yield
+    finally:
+        sys.stdout = old_stdout
+
+
+def render_dockerfile(config: PaperkitConfig) -> str:
+    """The Dockerfile `build_image` would build, without building anything.
+
+    Its COPY lines refer to the build context paperkit assembles (its own
+    source or package, a [plots] requirements file), so this is for reading
+    and comparing, not for `docker build` by hand.
+    """
+    builder = make_builder(config)
+    return str(render_dockerfile_content(package_manager="apt", commands=builder._build_commands))
+
+
+def build_image(
+    config: PaperkitConfig,
+    verbose: bool = False,
+    no_cache: bool = False,
+    pull: bool = False,
+    stdout_is_data: bool = False,
+) -> str:
+    """Build the Docker image and return its tag.
+
+    *no_cache* rebuilds every layer and *pull* asks for the newest base
+    image, both as `docker build` means them. With *stdout_is_data* nothing
+    the build prints reaches stdout, whatever *verbose* says.
+    """
     tl = config.texlive
     if tl.source == "upstream" and not texlive.is_pinned(tl):
         print(
@@ -185,10 +222,24 @@ def build_image(config: PaperkitConfig, verbose: bool = False) -> str:
         )
 
     builder = make_builder(config)
+    extra = (["--no-cache"] if no_cache else []) + (["--pull"] if pull else [])
+    if extra:
+        # pythainer has no parameter for build options; they go right after
+        # `docker build`, ahead of the arguments it composes.
+        compose = builder.get_build_commands
+
+        def with_options(*args: object, **kwargs: object) -> list[str]:
+            command = compose(*args, **kwargs)
+            return [*command[:2], *extra, *command[2:]]
+
+        builder.get_build_commands = with_options
 
     # Suppress both stdout ([SHELL] lines) and stderr (BuildKit progress)
     try:
-        with _quiet_stdout_stderr(verbose):
+        with contextlib.ExitStack() as stack:
+            if stdout_is_data:
+                stack.enter_context(_stdout_to_stderr())
+            stack.enter_context(_quiet_stdout_stderr(verbose))
             builder.build()
     except subprocess.CalledProcessError:
         print(

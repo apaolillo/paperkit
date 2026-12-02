@@ -199,6 +199,7 @@ name = "base"               # base | acm | ieee | lncs | usenix | typst | typst-
 | `paperkit build [NAMES]` | Build the paper PDFs (Docker by default) |
 | `paperkit build --no-docker` | Build directly on the host |
 | `paperkit shell` | Open an interactive shell in the Docker container |
+| `paperkit image` | Build the project's Docker image and stop there; `-q` prints only its tag, `--dockerfile` prints the Dockerfile without building |
 | `paperkit check [NAMES]` | Run checks on existing build output (Docker by default) |
 | `paperkit check --no-docker` | Run checks with the host's tools |
 | `paperkit bibtidy` | Run bibtex-tidy on the bib file (in-place); `--no-sort` keeps the entry and field order |
@@ -213,7 +214,10 @@ Global options: `--config PATH` (config file), `-v/--verbose` (show Docker comma
 `build` and `check` exit 1 when the report says the build has errors, or when
 a target produced no PDF, and 0 on warnings. `--strict` also fails on
 warnings, skipped checks and page-limit overruns, which is what a paper
-repository's own CI usually wants.
+repository's own CI usually wants;
+[docs/ci.md](https://github.com/apaolillo/paperkit/blob/main/docs/ci.md)
+shows a pipeline in one job and one in two stages, the image built by
+`paperkit image` and the paper built inside it.
 
 ## Checks
 
@@ -491,8 +495,8 @@ The unit suite needs no TeX and runs in a second. The fixture papers and the
 examples are the only thing that exercises a real build; CI runs them weekly
 and when the build-related code changes, since they install a TeX Live.
 
-Documentation lives in [docs/](docs/): the configuration reference and the
-checks reference.
+Documentation lives in [docs/](docs/): the configuration reference, the
+checks reference and the continuous integration guide.
 
 Patches are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) covers the checks a
 pull request is expected to pass and the sign-off it carries. Releases follow

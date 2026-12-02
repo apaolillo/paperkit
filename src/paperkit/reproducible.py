@@ -109,12 +109,28 @@ def resolve(setting: int | str, root: Path) -> SourceDate:
         return SourceDate(epoch, "git")
     return SourceDate(
         int(dt.datetime.now(dt.UTC).timestamp()),
-        "current time",
+        CURRENT_TIME,
         warning=(
             "no git commit to take a timestamp from: building with the current time, "
             "so this PDF will not be byte-identical to the next build"
         ),
     )
+
+
+CURRENT_TIME = "current time"
+
+
+def container_env(source_date: SourceDate) -> dict[str, str]:
+    """What a host hands to a container about the build timestamp.
+
+    A timestamp the host resolved (the image has no git) travels as
+    SOURCE_DATE_EPOCH. A fallback to the current time does not: passed along,
+    it would look like a deliberate choice inside the container, and the
+    build there would not report that it is not reproducible.
+    """
+    if source_date.source == CURRENT_TIME:
+        return {}
+    return {EPOCH_VAR: str(source_date.epoch)}
 
 
 def build_env(source_date: SourceDate) -> dict[str, str]:

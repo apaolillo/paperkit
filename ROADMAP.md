@@ -11,9 +11,9 @@ horizon, roughly in the order it would pay off:
   document: a proposal's parts, a CV, an appendix. A `[page_limits]
   sections` table, measured from the headings the way `before_refs` is,
   would replace the counters such projects write by hand.
-- **paperkit in a paper's own CI.** With `--strict` and exit codes that
-  follow the verdict, a documented workflow for a paper repository, or a
-  reusable action, that runs `paperkit build --strict` on every push.
+- **A reusable action for a paper's own CI.** `docs/ci.md` documents the
+  pipelines, and `paperkit image` serves the two-stage one; what is left is
+  an action or a CI template a repository includes in one line.
 - **`paperkit watch`**: rebuild when a source changes, for the writing loop.
 - **A double-blind check**: author names, affiliations, funding lines and
   self-identifying phrasing in a submission declared anonymous. Same family

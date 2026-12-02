@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from paperkit import pages, plots, texlive, typst
+from paperkit import pages, plots, reproducible, texlive, typst
 from paperkit.builder import BuildResult
 from paperkit.config import PaperkitConfig
 
@@ -618,6 +618,29 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
     return result
 
 
+def check_source_date(config: PaperkitConfig) -> CheckResult | None:
+    """A warning row when the build had no timestamp to pin itself to.
+
+    With `source_date_epoch = "git"`, no repository and no SOURCE_DATE_EPOCH
+    (a CI job running inside the image, typically), the build uses the
+    current time and is not byte-reproducible. That is worth more than a
+    dim line: as a warning it fails --strict. Nothing is reported otherwise.
+    """
+    source_date = reproducible.resolve(config.source_date_epoch, config.root)
+    if source_date.source != reproducible.CURRENT_TIME:
+        return None
+    return CheckResult(
+        "Source date",
+        CheckStatus.WARNING,
+        [
+            "built with the current time: not byte-reproducible",
+            "no git commit to take a timestamp from, and SOURCE_DATE_EPOCH is not set",
+            "export SOURCE_DATE_EPOCH (in CI, from the commit's timestamp) or set a "
+            "fixed [build] source_date_epoch",
+        ],
+    )
+
+
 PLOTS_CHECK = "Plots"
 
 
@@ -728,6 +751,10 @@ def run_all_checks(
 
         if config.checks.overfull_boxes:
             results.append(check_overfull_boxes(build_result.log))
+
+    source_date = check_source_date(config)
+    if source_date is not None:
+        results.append(source_date)
 
     if config.checks.font_embedding:
         results.append(check_font_embedding(build_result.pdf, config.checks.no_type3))

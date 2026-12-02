@@ -60,6 +60,7 @@ reports what the inner run found.
 | BibTeX tidy | A bibliography bibtex-tidy would reformat, and duplicate entries | `bibtex-tidy` | `[checks] bibtex_tidy` |
 | Pages/Limit | A paper over its page budget | `pdfinfo`, `pdftotext` | `[page_limits]` |
 | Typst | Errors and warnings typst printed, font substitutions included | - | Typst projects, always on |
+| Source date | A build with no timestamp to pin itself to: `source_date_epoch = "git"`, no repository and no `SOURCE_DATE_EPOCH`, so the PDF is dated now and not reproducible | - | shown only when it happens |
 | Plots | Committed figures that differ from what the `[plots]` scripts generate, a script that fails, leftover figures | the plot environment | `[checks] plots`, off by default |
 | Typst packages | Universe packages the build downloaded that `[typst] packages` does not declare | - | Typst projects, always on |
 
