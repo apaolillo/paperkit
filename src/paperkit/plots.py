@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from paperkit import reproducible
+from paperkit import reproducible, trace
 
 if TYPE_CHECKING:
     from paperkit.config import PaperkitConfig
@@ -338,6 +338,7 @@ def _host_venv(pc: PlotsConfig, root: Path, create: bool) -> Path | None:
         shlex.quote(uv), pc.python, str(venv), str(root / pc.requirements), pins.hashed
     )
     for step in steps:
+        trace.command(shlex.split(step))
         proc = subprocess.run(shlex.split(step), capture_output=True, text=True)
         if proc.returncode != 0:
             shutil.rmtree(venv, ignore_errors=True)
@@ -566,9 +567,16 @@ def run_plots(
         holders = sorted(_output_dirs(pc))
         before = {h: {p.name for p in (tree / h).iterdir()} for h in holders}
 
-        base_env = {**os.environ, **run_environment(source_date, scratch_tmp)}
+        fixed_env = run_environment(source_date, scratch_tmp)
+        base_env = {**os.environ, **fixed_env}
         runs: list[EntryRun] = []
         for entry in entries:
+            # Shown as run from the project root, which is what the shadow
+            # tree stands for; its own path is temporary.
+            trace.command(
+                [str(python), "-B", entry.script, *entry.args],
+                {**fixed_env, "MPLCONFIGDIR": "<tmp>", **entry.env},
+            )
             proc = subprocess.run(
                 [str(python), "-B", entry.script, *entry.args],
                 cwd=tree,

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from paperkit import pages, plots, reproducible, texlive, typst
+from paperkit import pages, plots, reproducible, texlive, trace, typst
 from paperkit.builder import BuildResult
 from paperkit.config import PaperkitConfig
 
@@ -234,6 +234,7 @@ def check_font_embedding(pdf_path: Path | None, no_type3: bool = True) -> CheckR
         result.messages.append("Skipped (pdffonts not found; install poppler-utils)")
         return result
 
+    trace.command(["pdffonts", str(pdf_path)])
     proc = subprocess.run(
         ["pdffonts", str(pdf_path)],
         capture_output=True,
@@ -586,6 +587,8 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
         tmp_path = Path(tmp.name)
 
     try:
+        # Run on a copy: the check reports, it never rewrites the file.
+        trace.command(["bibtex-tidy", *tidy_args, str(tmp_path)])
         tidy_proc = subprocess.run(
             ["bibtex-tidy", *tidy_args, str(tmp_path)],
             capture_output=True,

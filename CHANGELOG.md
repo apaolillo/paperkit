@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the build's output on stderr under `-v`; `--dockerfile` prints the
   Dockerfile without building; `--no-cache` and `--pull` are passed to
   `docker build`. `docs/ci.md` has the pipeline, in one job and in two.
+- `-v` now shows each command paperkit runs on the paper, as a line that can
+  be pasted into `paperkit shell`: the engine passes, bibtex or biber,
+  `typst compile` and the citation query, the plot scripts with their
+  arguments and environment (and their output, which used to appear only on
+  failure), bibtex-tidy and the PDF tools of the checks. It used to stop at
+  the container's edge, showing the Docker commands only; it now follows the
+  build into the container and into the workers of a parallel build.
 - `paperkit shell` hands the build timestamp to the container, so a build
   started by hand in the shell is pinned like one started from outside.
 - `paperkit plot` and a `[plots]` section: a project declares the exact

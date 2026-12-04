@@ -9,7 +9,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from paperkit import reproducible
+from paperkit import reproducible, trace
 from paperkit.config import PaperkitConfig
 
 # ANSI
@@ -65,6 +65,7 @@ def run_latex(
     else:
         cmd.append(str(tex_file))
 
+    trace.command(cmd, env)
     result = subprocess.run(cmd, capture_output=True, env=_environment(env))
     return result.returncode
 
@@ -83,6 +84,11 @@ def run_bibtex(
     env = _environment(extra_env)
     env["BIBINPUTS"] = f"{bib_search_dir}:"
 
+    trace.command(
+        ["bibtex", aux_file.stem],
+        {**(extra_env or {}), "BIBINPUTS": env["BIBINPUTS"]},
+        cwd=aux_file.parent,
+    )
     result = subprocess.run(
         ["bibtex", aux_file.stem],
         cwd=aux_file.parent,
@@ -99,6 +105,7 @@ def run_biber(
     extra_env: dict[str, str] | None = None,
 ) -> int:
     """Run biber from the project root with output in *output_dir*. Returns exit code."""
+    trace.command(["biber", f"--output-directory={output_dir}", jobname], extra_env)
     result = subprocess.run(
         ["biber", f"--output-directory={output_dir}", jobname],
         cwd=project_root,
@@ -142,6 +149,7 @@ def run_typst(config: PaperkitConfig, main: str, output_dir: Path, env: dict[str
     read both the same way. Returns the exit code.
     """
     banner = subprocess.run(["typst", "--version"], capture_output=True, text=True).stdout.strip()
+    trace.command(typst_command(config, main, output_dir), env)
     proc = subprocess.run(
         typst_command(config, main, output_dir),
         capture_output=True,

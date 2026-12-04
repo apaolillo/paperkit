@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from paperkit import trace
 from paperkit.builder import BuildResult, run_latex
 from paperkit.checks import CheckResult, CheckStatus, check_bibtex_tidy
 from paperkit.config import PaperkitConfig
@@ -150,6 +151,7 @@ def query_citations(config: PaperkitConfig, main: str) -> dict[str, Any] | None:
     over the sources. None when typst is missing or the document fails.
     """
     base = ["typst", "query", "--root", str(config.root), str(config.main_file(main))]
+    trace.command([*base, "cite", "--field", "key"])
     try:
         keys = subprocess.run(
             [*base, "cite", "--field", "key"], capture_output=True, text=True, check=True

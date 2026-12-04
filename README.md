@@ -209,7 +209,14 @@ name = "base"               # base | acm | ieee | lncs | usenix | typst | typst-
 | `paperkit init` | Generate a `.paperkit.toml` template (`--texlive distro` for the base image's packages, `--typst` for a Typst project) |
 | `paperkit texlive-update` | Move `[texlive]` to the newest dated snapshot (`--check` to only report) |
 
-Global options: `--config PATH` (config file), `-v/--verbose` (show Docker commands), `-V/--version`.
+Global options: `--config PATH` (config file), `-v/--verbose`, `-V/--version`.
+
+`-v` goes before the command (`paperkit -v build`) and shows what paperkit
+runs: the Docker build and run commands, and then each tool inside, as a
+line that can be pasted into `paperkit shell`, with the variables paperkit
+adds: the engine passes, bibtex or biber, `typst compile`, the plot scripts
+with their arguments and their output, bibtex-tidy, and the PDF tools the
+checks use. The full LaTeX log stays in `out/<main>/<main>.log`.
 
 `build` and `check` exit 1 when the report says the build has errors, or when
 a target produced no PDF, and 0 on warnings. `--strict` also fails on

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import click
 
-from paperkit import __version__, reproducible, texlive, typst
+from paperkit import __version__, reproducible, texlive, trace, typst
 from paperkit.config import PaperkitConfig, load_config
 
 # ANSI
@@ -38,13 +38,21 @@ def _header(msg: str) -> str:
     default=None,
     help="Path to .paperkit.toml (default: auto-detect)",
 )
-@click.option("-v", "--verbose", is_flag=True, help="Show verbose output (Docker commands, etc.)")
+@click.option(
+    "-v",
+    "--verbose",
+    is_flag=True,
+    help="Show each command paperkit runs, Docker and the tools inside",
+)
 @click.pass_context
 def main(ctx: click.Context, config_path: Path | None, verbose: bool) -> None:
     """paperkit: reproducible builds and pre-submission checks for research papers."""
     ctx.ensure_object(dict)
     ctx.obj["config_path"] = config_path
     ctx.obj["verbose"] = verbose
+    if verbose:
+        # Read by every tool call, here, in the workers and in the container.
+        trace.enable()
 
 
 def _get_config(ctx: click.Context) -> PaperkitConfig:
@@ -318,8 +326,8 @@ def _emit_progress(k: int, n: int, main: str, success: bool, captured: str) -> N
     width = len(str(n))
     marker = "\033[32m\u2714\033[0m" if success else "\033[31m\u2718\033[0m"
     click.echo(f"  [{k:>{width}}/{n}] {marker} {main}")
-    if not success and captured:
-        click.echo(captured)
+    if captured and (not success or trace.enabled()):
+        click.echo(captured.rstrip("\n"))
 
 
 def _build_docker(
@@ -347,13 +355,18 @@ def _build_docker(
     # The inner invocation re-reads .paperkit.toml, so pass the selection along.
     rc = run_in_docker(
         config,
-        f"paperkit build --no-docker --jobs {jobs}"
+        f"{_inner()} build --no-docker --jobs {jobs}"
         f"{' --strict' if strict else ''}{_shell_args(names)}",
         verbose=verbose,
         env=reproducible.container_env(source_date),
     )
     if rc:
         sys.exit(rc)
+
+
+def _inner() -> str:
+    """The paperkit to run inside the container: as verbose as this one."""
+    return "paperkit -v" if trace.enabled() else "paperkit"
 
 
 def _shell_args(args: tuple[str, ...]) -> str:
@@ -400,7 +413,7 @@ def _check_docker(
     build_image(config, verbose=verbose)
     rc = run_in_docker(
         config,
-        f"paperkit check --no-docker{' --strict' if strict else ''}{_shell_args(names)}",
+        f"{_inner()} check --no-docker{' --strict' if strict else ''}{_shell_args(names)}",
         verbose=verbose,
     )
     if rc:
@@ -554,7 +567,7 @@ def plot(
         click.echo(f"  {_DIM}warning: {source_date.warning}{_RESET}")
     rc = run_in_docker(
         config,
-        "paperkit plot --no-docker"
+        f"{_inner()} plot --no-docker"
         f"{' --check' if check_only else ''}{' --strict' if strict else ''}{_shell_args(names)}",
         verbose=ctx.obj["verbose"],
         env=reproducible.container_env(source_date),
@@ -611,6 +624,8 @@ def _plot_host(
                     f"      {_DIM}committed   sha256 {state.committed_sha256}{_RESET}\n"
                     f"      {_DIM}regenerated sha256 {state.sha256}{_RESET}"
                 )
+        if entry_run.returncode == 0:
+            trace.output(entry_run.output)
         if entry_run.returncode != 0:
             click.echo(f"      exited {entry_run.returncode}")
             for line in entry_run.output.splitlines()[-15:]:
@@ -699,6 +714,7 @@ def _tidy_host(config: PaperkitConfig) -> None:
 
     how = "sorted" if sort else "unsorted"
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} ({how}) ..."))
+    trace.command(["bibtex-tidy", *tidy_args, str(bib_path)])
     proc = subprocess.run(
         ["bibtex-tidy", *tidy_args, str(bib_path)],
         capture_output=True,
@@ -731,7 +747,7 @@ def _tidy_docker(config: PaperkitConfig, verbose: bool = False) -> None:
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} in Docker ..."))
     # The inner invocation re-reads .paperkit.toml, so pass the sort choice along.
     sort_flag = "--sort" if config.checks.bibtex_tidy.sort else "--no-sort"
-    rc = run_in_docker(config, f"paperkit bibtidy --no-docker {sort_flag}", verbose=verbose)
+    rc = run_in_docker(config, f"{_inner()} bibtidy --no-docker {sort_flag}", verbose=verbose)
     if rc:
         sys.exit(rc)
 

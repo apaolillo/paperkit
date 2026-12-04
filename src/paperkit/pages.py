@@ -24,6 +24,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from paperkit import trace
+
 
 @dataclass
 class PageStats:
@@ -124,6 +126,7 @@ def _pdf_text_pages(pdf_path: Path) -> list[str] | None:
     """Extract per-page text via pdftotext (pages are form-feed separated)."""
     if not pdf_path.is_file() or shutil.which("pdftotext") is None:
         return None
+    trace.command(["pdftotext", str(pdf_path), "-"])
     proc = subprocess.run(
         ["pdftotext", str(pdf_path), "-"],
         capture_output=True,
@@ -181,6 +184,7 @@ def get_total_pages(pdf_path: Path) -> int | None:
     """Return total PDF pages via pdfinfo, or None if it can't be read."""
     if not pdf_path.is_file() or shutil.which("pdfinfo") is None:
         return None
+    trace.command(["pdfinfo", str(pdf_path)])
     proc = subprocess.run(["pdfinfo", str(pdf_path)], capture_output=True, text=True)
     for line in proc.stdout.splitlines():
         if line.startswith("Pages:"):
