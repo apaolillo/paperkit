@@ -51,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The bibtex-tidy check no longer reports an untidy bibliography as tidy
+  where there is no terminal, such as a CI job running inside the image.
+  bibtex-tidy before 1.16.0 exits 0 without a word and without touching the
+  file when its standard input is not a terminal, and an unchanged file read
+  as a clean one. paperkit now gives the tool a pseudo-terminal, and a run
+  that printed nothing is reported as skipped by the check and as an error
+  by `paperkit bibtidy`, never as success.
 - A paperkit installed from a git URL, a directory or a file now puts its
   own code in the image. It used to install its version number from PyPI,
   so unreleased code carrying the last release's number ran an older

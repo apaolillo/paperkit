@@ -695,8 +695,8 @@ def tidy(ctx: click.Context, no_docker: bool, sort: bool | None) -> None:
 def _tidy_host(config: PaperkitConfig) -> None:
     """Run bibtex-tidy directly on the host."""
     import shutil
-    import subprocess
 
+    from paperkit import bibtidy
     from paperkit.profiles import get_profile
 
     bib_path = config.root / config.bib if config.bib else None
@@ -714,13 +714,11 @@ def _tidy_host(config: PaperkitConfig) -> None:
 
     how = "sorted" if sort else "unsorted"
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} ({how}) ..."))
-    trace.command(["bibtex-tidy", *tidy_args, str(bib_path)])
-    proc = subprocess.run(
-        ["bibtex-tidy", *tidy_args, str(bib_path)],
-        capture_output=True,
-        text=True,
-    )
+    proc = bibtidy.run(tidy_args, bib_path)
 
+    if proc.did_nothing:
+        click.echo(f"{bibtidy.DID_NOTHING}. {config.bib} is unchanged.", err=True)
+        sys.exit(1)
     if proc.returncode != 0:
         click.echo(f"bibtex-tidy failed (exit {proc.returncode})")
         if proc.stderr:

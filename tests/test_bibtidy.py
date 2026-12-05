@@ -1,14 +1,16 @@
 # Copyright (C) 2026 Vrije Universiteit Brussel. All rights reserved.
 # SPDX-License-Identifier: MIT
 
-"""Tests for the bibtidy command and its sort setting."""
+"""Tests for the bibtidy command, its sort setting, and trusting the tool's answer."""
 
+import os
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
-from paperkit import cli
+from paperkit import bibtidy, checks, cli
+from paperkit.cli import main
 from paperkit.config import PaperkitConfig, load_config
 from paperkit.profiles import BaseProfile, get_profile
 
@@ -100,3 +102,109 @@ def test_docker_invocation_passes_the_sort_choice(monkeypatch: pytest.MonkeyPatc
     assert commands == ["paperkit bibtidy --no-docker --no-sort"]
     assert CliRunner().invoke(cli.main, ["bibtidy"]).exit_code == 0
     assert commands[-1] == "paperkit bibtidy --no-docker --sort"
+
+
+# ------------------------------------------------- a tool that can do nothing
+
+# bibtex-tidy before 1.16.0, in what matters here: it works only when its
+# standard input is a terminal. Otherwise: exit 0, no output, file untouched.
+OLD_TOOL = """#!/bin/sh
+[ "$1" = "--version" ] && { echo v1.14.0; exit 0; }
+[ -t 0 ] || exit 0
+for file; do :; done
+echo "Tidying..."
+sed -i 's/"Hello"/{Hello}/' "$file"
+echo "Done. Successfully tidied 1 entries."
+"""
+# One that does nothing wherever it runs, as the old tool does where no
+# terminal can be made for it.
+MUTE_TOOL = '#!/bin/sh\n[ "$1" = "--version" ] && echo v1.14.0\nexit 0\n'
+
+UNTIDY = '@misc{a,\n  title = "Hello",\n}\n'
+TIDY = "@misc{a,\n  title = {Hello},\n}\n"
+
+
+def _tool_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, bib: str
+) -> PaperkitConfig:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "bibtex-tidy"
+    script.write_text(tool)
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    (tmp_path / "refs.bib").write_text(bib)
+    (tmp_path / ".paperkit.toml").write_text('[project]\nmain = "p"\nbib = "refs.bib"\n')
+    return load_config(tmp_path / ".paperkit.toml")
+
+
+def _without_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_pty() -> tuple[int, int]:
+        raise OSError("out of pty devices")
+
+    monkeypatch.setattr(bibtidy.os, "openpty", no_pty)
+    monkeypatch.setattr("sys.stdin", open(os.devnull))  # noqa: SIM115
+
+
+def test_the_old_tool_is_given_a_terminal_and_so_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The suite itself runs without a terminal on stdin, which is the
+    # situation of a CI job: the answer must not depend on it.
+    config = _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY)
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert "refs.bib is not tidy" in result.messages[1]
+    assert (tmp_path / "refs.bib").read_text() == UNTIDY  # the check never rewrites
+
+    (tmp_path / "refs.bib").write_text(TIDY)
+    clean = checks.check_bibtex_tidy(config)
+    assert clean.status == checks.CheckStatus.CLEAN
+    assert "refs.bib is tidy" in clean.messages[1]
+
+
+def test_a_tool_that_did_nothing_is_skipped_not_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Unchanged after a silent exit 0 used to read as "tidy".
+    config = _tool_project(tmp_path, monkeypatch, MUTE_TOOL, UNTIDY)
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.SKIPPED
+    assert "did nothing (exit 0, no output)" in result.messages[-1]
+    assert not any("is tidy" in m for m in result.messages)
+
+
+def test_without_any_terminal_the_old_tool_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY)
+    _without_a_terminal(monkeypatch)
+    assert checks.check_bibtex_tidy(config).status == checks.CheckStatus.SKIPPED
+
+
+def test_bibtidy_fails_loudly_when_the_tool_did_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tool_project(tmp_path, monkeypatch, MUTE_TOOL, UNTIDY)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(main, ["bibtidy", "--no-docker"])
+    assert result.exit_code == 1
+    assert "did nothing" in result.output and "refs.bib is unchanged" in result.output
+    assert "tidied" not in result.output
+
+
+def test_bibtidy_tidies_through_the_old_tool(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(main, ["bibtidy", "--no-docker"])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "refs.bib").read_text() == TIDY
+
+
+def test_a_run_is_judged_by_what_it_printed() -> None:
+    assert bibtidy.TidyRun(0, "", "").did_nothing
+    assert bibtidy.TidyRun(0, "\n", "NOTICE: ...").did_nothing  # stderr is not an answer
+    assert not bibtidy.TidyRun(0, "Tidying...\nDone.", "").did_nothing
+    assert not bibtidy.TidyRun(1, "", "parse error").did_nothing  # a failure is a failure

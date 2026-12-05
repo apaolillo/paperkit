@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from paperkit import pages, plots, reproducible, texlive, trace, typst
+from paperkit import bibtidy, pages, plots, reproducible, texlive, trace, typst
 from paperkit.builder import BuildResult
 from paperkit.config import PaperkitConfig
 
@@ -588,12 +588,12 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
 
     try:
         # Run on a copy: the check reports, it never rewrites the file.
-        trace.command(["bibtex-tidy", *tidy_args, str(tmp_path)])
-        tidy_proc = subprocess.run(
-            ["bibtex-tidy", *tidy_args, str(tmp_path)],
-            capture_output=True,
-            text=True,
-        )
+        tidy_proc = bibtidy.run(tidy_args, tmp_path)
+        if tidy_proc.did_nothing:
+            # An unchanged copy would read as "tidy"; it is no answer at all.
+            result.status = CheckStatus.SKIPPED
+            result.messages.append(f"Skipped ({bibtidy.DID_NOTHING})")
+            return result
 
         # Compare
         original = bib_path.read_text()
