@@ -1,0 +1,53 @@
+name: qualify
+
+# paperkit pins the versions of the tools it drives and assumes things about
+# their behaviour. The suite under qualification/ states those assumptions
+# as tests against the real tools; this workflow runs it in paperkit's image.
+on:
+  schedule:
+    - cron: "43 6 * * 1" # Mondays, 06:43 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "qualification/**"
+      - "scripts/qualify.sh"
+      - "src/paperkit/bibtidy.py"
+      - "src/paperkit/checks.py"
+      - "src/paperkit/config.py"
+      - "src/paperkit/docker.py"
+      - "src/paperkit/profiles/**"
+      - ".github/workflows/qualify.yml"
+  pull_request:
+    paths:
+      - "qualification/**"
+      - "scripts/qualify.sh"
+      - "src/paperkit/bibtidy.py"
+      - "src/paperkit/checks.py"
+      - "src/paperkit/config.py"
+      - "src/paperkit/docker.py"
+      - "src/paperkit/profiles/**"
+      - ".github/workflows/qualify.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pinned:
+    name: the pinned versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      - name: Install paperkit from this checkout
+        run: uv sync --locked
+      - name: Qualify the tools paperkit pins
+        # Must pass: these are the versions paperkit installs by default.
+        run: PAPERKIT=.venv/bin/paperkit ./scripts/qualify.sh --docker

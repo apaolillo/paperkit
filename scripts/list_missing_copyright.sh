@@ -5,7 +5,7 @@ set -e
 copyright_line1="# Copyright (C) 2026 Vrije Universiteit Brussel. All rights reserved."
 copyright_line2="# SPDX-License-Identifier: MIT"
 
-missing=$(find src tests scripts -type f -name "*.py" | while IFS= read -r file
+missing=$(find src tests scripts qualification -type f -name "*.py" | while IFS= read -r file
 do
     header=$(head -n 3 "$file")
     case "$header" in

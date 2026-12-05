@@ -24,14 +24,14 @@ echo "-- check copyright headers. --"
 ./scripts/list_missing_copyright.sh
 if [ "${fix}" -eq 1 ]; then
     echo "-- running ruff (lint, with the safe fixes applied). --"
-    uv run ruff check --fix src tests
+    uv run ruff check --fix src tests qualification
     echo "-- running ruff format. --"
-    uv run ruff format src tests
+    uv run ruff format src tests qualification
 else
     echo "-- running ruff (lint). --"
-    uv run ruff check src tests
+    uv run ruff check src tests qualification
     echo "-- running ruff format (check only). --"
-    uv run ruff format --check src tests
+    uv run ruff format --check src tests qualification
 fi
 echo "-- running mypy. --"
 uv run mypy src
