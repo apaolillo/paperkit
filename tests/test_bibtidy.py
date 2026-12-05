@@ -238,3 +238,29 @@ def test_the_error_line_is_picked_from_the_noise() -> None:
     assert run.error == "SomeError: bad thing"
     assert bibtidy.TidyRun(1, "", "something odd\n").error == "something odd"
     assert bibtidy.TidyRun(3, "", "").error == "exit 3"
+
+
+DUPLICATE = "DUPLICATE_ENTRY: Duplicate detected. The citation key a has already been used."
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_duplicates_are_read_from_either_stream(stream: str) -> None:
+    # stdout up to bibtex-tidy 1.14, stderr since 1.15.
+    out = f"Tidying...\n{DUPLICATE}\nDone." if stream == "stdout" else "Tidying...\nDone."
+    err = f"NOTICE: ...\n{DUPLICATE}\n" if stream == "stderr" else ""
+    run = bibtidy.TidyRun(0, out, err)
+    assert run.duplicates == ["Duplicate detected. The citation key a has already been used."]
+    assert bibtidy.TidyRun(0, "Tidying...\nDone.", "NOTICE: ...").duplicates == []
+
+
+def test_the_check_warns_on_duplicates_printed_on_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tool = (
+        '#!/bin/sh\n[ "$1" = "--version" ] && { echo v1.16.0; exit 0; }\n'
+        f'echo "Tidying..."\necho "{DUPLICATE}" >&2\necho "Done."\n'
+    )
+    config = _tool_project(tmp_path, monkeypatch, tool, TIDY)
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert "citation key a has already been used" in result.messages[-1]

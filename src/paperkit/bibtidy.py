@@ -22,6 +22,7 @@ from pathlib import Path
 from paperkit import trace
 
 TOOL = "bibtex-tidy"
+DUPLICATE_MARK = "DUPLICATE_ENTRY:"
 
 
 @dataclass
@@ -38,6 +39,18 @@ class TidyRun:
         not it had anything to change.
         """
         return self.returncode == 0 and not self.stdout.strip()
+
+    @property
+    def duplicates(self) -> list[str]:
+        """The duplicates the tool reported, one sentence each.
+
+        Looked for on both streams: the tool printed them on stdout up to
+        1.14 and prints them on stderr since 1.15.
+        """
+        lines = (self.stdout + "\n" + self.stderr).splitlines()
+        return [
+            line.replace(DUPLICATE_MARK, "", 1).strip() for line in lines if DUPLICATE_MARK in line
+        ]
 
     @property
     def error(self) -> str:

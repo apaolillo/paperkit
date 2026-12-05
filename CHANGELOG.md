@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bibtex-tidy check reports a bibliography the tool cannot parse (an
   entry never closed, for one) with the tool's error, instead of calling
   the untouched file tidy.
+- Duplicate entries are found whichever stream bibtex-tidy reports them
+  on: it moved them from stdout to stderr in 1.15, where paperkit did not
+  look, so a project pinning a newer bibtex-tidy lost the warning.
 - A paperkit installed from a git URL, a directory or a file now puts its
   own code in the image. It used to install its version number from PyPI,
   so unreleased code carrying the last release's number ran an older

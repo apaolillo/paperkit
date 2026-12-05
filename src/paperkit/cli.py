@@ -726,11 +726,10 @@ def _tidy_host(config: PaperkitConfig) -> None:
         sys.exit(1)
 
     # Report results
-    duplicates = [line for line in proc.stdout.splitlines() if "DUPLICATE_ENTRY" in line]
-    if duplicates:
+    if proc.duplicates:
         click.echo(f"  {_DIM}Duplicates found:{_RESET}")
-        for line in duplicates:
-            click.echo(f"    {line.replace('DUPLICATE_ENTRY: ', '')}")
+        for duplicate in proc.duplicates:
+            click.echo(f"    {duplicate}")
 
     click.echo(f"  {_BOLD}\u2705 {config.bib} tidied{_RESET}")
 

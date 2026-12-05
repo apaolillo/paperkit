@@ -620,10 +620,9 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
             result.messages.append(f"To fix, run: {cmd} {config.bib}")
 
         # Check for duplicates
-        for line in tidy_proc.stdout.splitlines():
-            if "DUPLICATE_ENTRY" in line:
-                result.status = CheckStatus.WARNING
-                result.messages.append(f"  {line.replace('DUPLICATE_ENTRY: ', '')}")
+        for duplicate in tidy_proc.duplicates:
+            result.status = CheckStatus.WARNING
+            result.messages.append(f"  {duplicate}")
     finally:
         tmp_path.unlink(missing_ok=True)
 
