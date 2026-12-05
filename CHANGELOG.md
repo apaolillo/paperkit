@@ -58,6 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as a clean one. paperkit now gives the tool a pseudo-terminal, and a run
   that printed nothing is reported as skipped by the check and as an error
   by `paperkit bibtidy`, never as success.
+- The bibtex-tidy check reports a bibliography the tool cannot parse (an
+  entry never closed, for one) with the tool's error, instead of calling
+  the untouched file tidy.
 - A paperkit installed from a git URL, a directory or a file now puts its
   own code in the image. It used to install its version number from PyPI,
   so unreleased code carrying the last release's number ran an older

@@ -39,6 +39,13 @@ class TidyRun:
         """
         return self.returncode == 0 and not self.stdout.strip()
 
+    @property
+    def error(self) -> str:
+        """The tool's own account of a failure: its last line naming an error."""
+        lines = [line.strip() for line in self.stderr.splitlines() if line.strip()]
+        named = [line for line in lines if "rror" in line]
+        return (named or lines or [f"exit {self.returncode}"])[-1]
+
 
 DID_NOTHING = (
     f"{TOOL} did nothing (exit 0, no output); versions before 1.16.0 need a "

@@ -208,3 +208,33 @@ def test_a_run_is_judged_by_what_it_printed() -> None:
     assert bibtidy.TidyRun(0, "\n", "NOTICE: ...").did_nothing  # stderr is not an answer
     assert not bibtidy.TidyRun(0, "Tidying...\nDone.", "").did_nothing
     assert not bibtidy.TidyRun(1, "", "parse error").did_nothing  # a failure is a failure
+
+
+# What the real tool does with an entry that is never closed.
+FAILING_TOOL = """#!/bin/sh
+[ "$1" = "--version" ] && { echo v1.14.0; exit 0; }
+echo "Tidying..."
+echo "    throw new BibTeXSyntaxError(input, node, i, line, column);" >&2
+echo "BibTeXSyntaxError [Syntax Error]: Line 5:2: Syntax Error in concat" >&2
+echo "Node.js v22" >&2
+exit 1
+"""
+
+
+def test_a_file_the_tool_cannot_read_is_not_tidy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The tool leaves a file it cannot parse untouched; unchanged, again.
+    config = _tool_project(tmp_path, monkeypatch, FAILING_TOOL, "@misc{a,\n  title = {Unclosed\n")
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert "bibtex-tidy could not read refs.bib (exit 1)" in result.messages
+    assert result.messages[-1].strip().startswith("BibTeXSyntaxError [Syntax Error]: Line 5:2")
+    assert not any("is tidy" in m for m in result.messages)
+
+
+def test_the_error_line_is_picked_from_the_noise() -> None:
+    run = bibtidy.TidyRun(1, "", "at file.js:3\nSomeError: bad thing\nNode.js v22\n")
+    assert run.error == "SomeError: bad thing"
+    assert bibtidy.TidyRun(1, "", "something odd\n").error == "something odd"
+    assert bibtidy.TidyRun(3, "", "").error == "exit 3"

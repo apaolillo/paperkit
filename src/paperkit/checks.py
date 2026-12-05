@@ -594,6 +594,15 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
             result.status = CheckStatus.SKIPPED
             result.messages.append(f"Skipped ({bibtidy.DID_NOTHING})")
             return result
+        if tidy_proc.returncode != 0:
+            # The tool refused the file, a syntax error usually, and left the
+            # copy as it was: again unchanged, and anything but tidy.
+            result.status = CheckStatus.WARNING
+            result.messages.append(
+                f"bibtex-tidy could not read {config.bib} (exit {tidy_proc.returncode})"
+            )
+            result.messages.append(f"  {tidy_proc.error}")
+            return result
 
         # Compare
         original = bib_path.read_text()
