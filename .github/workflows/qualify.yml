@@ -51,3 +51,42 @@ jobs:
       - name: Qualify the tools paperkit pins
         # Must pass: these are the versions paperkit installs by default.
         run: PAPERKIT=.venv/bin/paperkit ./scripts/qualify.sh --docker
+
+  latest:
+    name: the latest upstream versions (canary)
+    # A report, not a gate: whether what upstream released last would pass.
+    # It says when a pin can move and, more often, why it should not yet.
+    # Scheduled and on demand only: a push to paperkit changes nothing about
+    # what upstream released.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A candidate that fails must not turn main red; the job still shows as
+    # failed in the run, and its summary says which statements did not hold.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+      - name: Install paperkit from this checkout
+        run: uv sync --locked
+      - name: Qualify the latest bibtex-tidy
+        run: |
+          set +e
+          PAPERKIT=.venv/bin/paperkit ./scripts/qualify.sh --docker --bibtex-tidy latest 2>&1 | tee qualify.log
+          status=${PIPESTATUS[0]}
+          {
+            echo "## bibtex-tidy, latest upstream"
+            echo
+            grep -m1 '^qualifying ' qualify.log || echo "(the candidate could not be installed)"
+            echo
+            if [ "${status}" -eq 0 ]; then
+              echo "Qualified: every statement holds. The pin can move; see qualification/README.md."
+            else
+              echo "Not qualified. Statements that do not hold:"
+              echo
+              grep -E '^(FAIL|ERROR): ' qualify.log | sed -E 's/^(FAIL|ERROR): ([a-z_0-9]+).*/- `\2`/'
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit "${status}"

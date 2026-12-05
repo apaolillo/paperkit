@@ -71,6 +71,11 @@ A pin moves on purpose, never because something newer exists:
 5. **Run everything**: `./scripts/all_checks.sh`, `./scripts/qualify.sh
    --docker`, `./scripts/build_fixtures.sh --docker`.
 
+The `qualify` workflow does step 2 by itself every week, for whatever
+upstream released last: its `latest` job is a canary, reported in the run's
+summary and allowed to fail, so a candidate that does not qualify never
+turns `main` red. Its `pinned` job is the gate, and must pass.
+
 A tool without a suite here is qualified only by the fixture builds, which
 show that clean papers stay clean and nothing more. When a tool surprises
 paperkit, the fix comes with a test in this directory that states what was
