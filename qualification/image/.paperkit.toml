@@ -1,14 +1,10 @@
-# The image the qualification suite runs in: paperkit's own image for a
-# Typst project, the small one, with the tools at the versions paperkit pins
-# by default. `scripts/qualify.sh --docker` builds it with `paperkit image`.
+# The image the qualification suite runs in: paperkit's default image for a
+# LaTeX project, with the tools at the versions paperkit pins by default:
+# bibtex-tidy, BibTeX and biber, the poppler utilities. It is the image the
+# fixture papers build in, so the two share it.
+# `scripts/qualify.sh --docker` builds it with `paperkit image`.
 [project]
 main = "none"
 
-[build]
-engine = "typst"
-
-[docker]
-image_name = "paperkit-qualification"
-
 [profile]
-name = "typst"
+name = "base"

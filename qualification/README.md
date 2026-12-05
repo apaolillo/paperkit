@@ -20,8 +20,9 @@ under test.
 ```
 
 The Docker form builds the image with `paperkit image` from
-`qualification/image/.paperkit.toml` and runs the suite in a container
-without a terminal, as a CI job would. The suite uses `unittest` from the
+`qualification/image/.paperkit.toml`, the default LaTeX image the fixture
+papers build in, and runs the suite in a container without a terminal, as a
+CI job would. The suite uses `unittest` from the
 standard library, since the image has paperkit and its tools but no test
 framework.
 
@@ -81,6 +82,15 @@ show that clean papers stay clean and nothing more. When a tool surprises
 paperkit, the fix comes with a test in this directory that states what was
 assumed.
 
+## BibTeX, as the judge of syntax
+
+`paperkit bibtidy` and the tidy check ask BibTeX whether a bibliography can
+be read before a formatter touches it. `bibtex/` states what that rests on:
+the wording of an error in the log (`<what>---line N of file <name>`), that
+warnings do not show in the exit status, that a repeated key is an error to
+BibTeX (and not a syntax error to paperkit), and that the two malformed
+files of the bibtex-tidy suite are both refused, with their line.
+
 ## bibtex-tidy
 
 `bibtex_tidy/input.bib` is the corner-case input: quoted and braced values,
@@ -94,7 +104,7 @@ What the suite found when it was written, at 1.14.0:
 |---|---|---|
 | Without a terminal on stdin the tool exits 0 and does nothing ([#489](https://github.com/FlamingTempura/bibtex-tidy/issues/489)); fixed in 1.16.0 | known defect | `paperkit.bibtidy` gives it a pseudo-terminal, and never takes a silent run for an answer |
 | An entry that is never closed: exit 1, file untouched | behaviour | the check reports the tool's error |
-| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer | hazard | none yet; the exit status proves nothing |
+| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer | hazard | BibTeX reads the file first and refuses it, so the formatter never sees it |
 | Sorting by key can move a `@string` definition after an entry that uses it; BibTeX then drops the value | hazard | none yet; `sort = false` avoids it |
 
 And about the versions after the pin:

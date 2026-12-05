@@ -51,6 +51,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `paperkit bibtidy` no longer hands a malformed bibliography to the
+  formatter. bibtex-tidy rewrites some malformed files with an entry missing
+  and reports success, so BibTeX now reads the file first: on a syntax error
+  the command stops, names the line and leaves the file untouched (`--force`
+  tidies anyway), and the tidy check reports the error instead of comparing
+  formats. Where there is no BibTeX, as in a Typst image, nothing changes.
 - The bibtex-tidy check no longer reports an untidy bibliography as tidy
   where there is no terminal, such as a CI job running inside the image.
   bibtex-tidy before 1.16.0 exits 0 without a word and without touching the

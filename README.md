@@ -202,7 +202,7 @@ name = "base"               # base | acm | ieee | lncs | usenix | typst | typst-
 | `paperkit image` | Build the project's Docker image and stop there; `-q` prints only its tag, `--dockerfile` prints the Dockerfile without building |
 | `paperkit check [NAMES]` | Run checks on existing build output (Docker by default) |
 | `paperkit check --no-docker` | Run checks with the host's tools |
-| `paperkit bibtidy` | Run bibtex-tidy on the bib file (in-place); `--no-sort` keeps the entry and field order |
+| `paperkit bibtidy` | Run bibtex-tidy on the bib file (in-place), after BibTeX has checked its syntax; `--no-sort` keeps the entry and field order, `--force` tidies despite a syntax error |
 | `paperkit plot [NAMES]` | Regenerate the figures declared under `[plots]`; figures whose bytes changed are copied back |
 | `paperkit plot --check` | Regenerate aside and compare with the committed figures; exit 1 on a difference, change nothing |
 | `paperkit zip` | Create submission archive; `--bbl` adds the compiled bibliographies |

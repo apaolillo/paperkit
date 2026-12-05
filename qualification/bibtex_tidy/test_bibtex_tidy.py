@@ -274,12 +274,18 @@ class BibtexTidy(unittest.TestCase):
         self.assertEqual(tidy.status, checks.CheckStatus.CLEAN, tidy.messages)
         self.assertTrue(any("is tidy" in m for m in tidy.messages))
 
-    def test_the_check_reports_a_file_the_tool_refuses(self) -> None:
+    def test_the_check_reports_a_file_nothing_can_read(self) -> None:
+        # BibTeX is asked first where there is one, and then names the line;
+        # without it the formatter's own refusal is what gets reported.
         config = load_config(self._project((HERE / "unterminated.bib").read_text()))
         result = checks.check_bibtex_tidy(config)
         self.assertEqual(result.status, checks.CheckStatus.WARNING, result.messages)
-        self.assertTrue(any("could not read refs.bib" in m for m in result.messages))
-        self.assertTrue(any("Syntax Error" in m for m in result.messages), result.messages)
+        if bibtidy.syntax_errors(HERE / "unterminated.bib") is None:
+            self.assertTrue(any("could not read refs.bib" in m for m in result.messages))
+            self.assertTrue(any("Syntax Error" in m for m in result.messages), result.messages)
+        else:
+            self.assertTrue(any("syntax error BibTeX stops at" in m for m in result.messages))
+            self.assertTrue(any("line 5" in m for m in result.messages), result.messages)
 
     def test_the_check_reports_duplicates(self) -> None:
         config = load_config(self._project((HERE / "duplicates.bib").read_text()))

@@ -581,6 +581,15 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
     profile = get_profile(config.profile_name)
     tidy_args = profile.bibtex_tidy_args(sort=config.checks.bibtex_tidy.sort)
 
+    # BibTeX first: a file it cannot read is not one to hand to a formatter,
+    # which may rewrite it with an entry missing and report success.
+    errors = bibtidy.syntax_errors(bib_path)
+    if errors:
+        result.status = CheckStatus.WARNING
+        result.messages.append(f"{config.bib} has a syntax error BibTeX stops at; not tidied")
+        result.messages += [f"  {config.bib}, {error}" for error in errors]
+        return result
+
     # Copy bib to temp, run bibtex-tidy, compare
     with tempfile.NamedTemporaryFile(mode="w", suffix=".bib", delete=False) as tmp:
         tmp.write(bib_path.read_text())

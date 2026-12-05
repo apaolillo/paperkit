@@ -57,7 +57,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> tuple[object, list
     monkeypatch.setattr(
         cli,
         "_tidy_host",
-        lambda config: seen.append(config.checks.bibtex_tidy.sort),
+        lambda config, force=False: seen.append(config.checks.bibtex_tidy.sort),
     )
     return CliRunner().invoke(cli.main, argv), seen
 
@@ -125,7 +125,11 @@ TIDY = "@misc{a,\n  title = {Hello},\n}\n"
 
 
 def _tool_project(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool: str, bib: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tool: str,
+    bib: str,
+    bibtex: str | None = None,
 ) -> PaperkitConfig:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -133,6 +137,14 @@ def _tool_project(
     script.write_text(tool)
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    # No BibTeX unless a test provides one: the suite must give the same
+    # answers on a machine with TeX and on one without.
+    if bibtex is None:
+        monkeypatch.setattr(bibtidy, "_bibtex", lambda: None)
+    else:
+        fake = bin_dir / "bibtex"
+        fake.write_text(bibtex)
+        fake.chmod(0o755)
     (tmp_path / "refs.bib").write_text(bib)
     (tmp_path / ".paperkit.toml").write_text('[project]\nmain = "p"\nbib = "refs.bib"\n')
     return load_config(tmp_path / ".paperkit.toml")
@@ -275,3 +287,129 @@ def test_the_pin_has_one_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert CliRunner().invoke(main, ["init", "--texlive", "distro"]).exit_code == 0
     assert f'version = "{pin}"' in (tmp_path / ".paperkit.toml").read_text()
     assert load_config(tmp_path / ".paperkit.toml").checks.bibtex_tidy.version == pin
+
+
+# ------------------------------------------------------------ the syntax gate
+
+# Logs BibTeX 0.99d writes, for an entry never closed, for a value whose
+# brace is never closed, and for a sound file with a repeated key.
+BLG_UNTERMINATED = """This is BibTeX, Version 0.99d (TeX Live 2025/Debian)
+The top-level auxiliary file: check.aux
+The style file: plain.bst
+Database file #1: check.bib
+I was expecting a `,' or a `}'---line 5 of file check.bib
+ :
+ : @misc{intact,
+(Error may have been on previous line)
+I'm skipping whatever remains of this entry
+Warning--empty author in intact
+(There was 1 error message)
+"""
+BLG_SWALLOWED = """Database file #1: check.bib
+Illegal end of database file---line 4 of file check.bib
+ :   title = {Fine}}
+ :
+I'm skipping whatever remains of this entry
+(There was 1 error message)
+"""
+BLG_REPEATED = """Database file #1: check.bib
+Repeated entry---line 6 of file check.bib
+ : @misc{first
+ :            ,
+I'm skipping whatever remains of this entry
+Warning--string name "venue" is undefined
+--line 3 of file check.bib
+(There was 1 error message)
+"""
+
+
+def _fake_bibtex(blg: str, code: int) -> str:
+    """A bibtex that writes *blg* next to the .aux it is given, as the real one does."""
+    return f"#!/bin/sh\ncat > \"$1.blg\" <<'BLG'\n{blg}BLG\nexit {code}\n"
+
+
+def test_syntax_errors_are_read_from_the_log() -> None:
+    (error,) = bibtidy.parse_blg_errors(BLG_UNTERMINATED)
+    assert (error.line, error.message) == (5, "I was expecting a `,' or a `}'")
+    assert str(error) == "line 5: I was expecting a `,' or a `}'"
+    (error,) = bibtidy.parse_blg_errors(BLG_SWALLOWED)
+    assert (error.line, error.message) == (4, "Illegal end of database file")
+
+
+def test_a_repeated_key_and_warnings_are_not_syntax_errors() -> None:
+    # A formatter can handle both, and reports duplicates itself.
+    assert bibtidy.parse_blg_errors(BLG_REPEATED) == []
+    assert bibtidy.parse_blg_errors("Warning--empty year in a\n(There was 1 warning)\n") == []
+
+
+def test_without_bibtex_there_is_no_answer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A Typst image has no TeX Live. None is "could not ask", not "no error".
+    _tool_project(tmp_path, monkeypatch, OLD_TOOL, TIDY)
+    assert bibtidy.syntax_errors(tmp_path / "refs.bib") is None
+
+
+def test_bibtex_is_asked_on_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY, bibtex=_fake_bibtex(BLG_SWALLOWED, 2))
+    before = sorted(p.name for p in tmp_path.iterdir())
+    (error,) = bibtidy.syntax_errors(tmp_path / "refs.bib") or []
+    assert error.line == 4
+    assert sorted(p.name for p in tmp_path.iterdir()) == before  # no .aux or .blg left here
+    assert (tmp_path / "refs.bib").read_text() == UNTIDY
+
+
+def test_the_check_stops_at_a_syntax_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The formatter is not run on a file BibTeX cannot read: the stand-in
+    # would "tidy" it and the check would then talk about formatting.
+    config = _tool_project(
+        tmp_path, monkeypatch, OLD_TOOL, UNTIDY, bibtex=_fake_bibtex(BLG_UNTERMINATED, 2)
+    )
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert "refs.bib has a syntax error BibTeX stops at; not tidied" in result.messages
+    assert result.messages[-1] == "  refs.bib, line 5: I was expecting a `,' or a `}'"
+    assert not any("is not tidy" in m or "is tidy" in m for m in result.messages)
+
+
+def test_a_sound_file_passes_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _tool_project(
+        tmp_path, monkeypatch, OLD_TOOL, UNTIDY, bibtex=_fake_bibtex(BLG_REPEATED, 2)
+    )
+    assert bibtidy.syntax_errors(tmp_path / "refs.bib") == []
+    assert "refs.bib is not tidy" in checks.check_bibtex_tidy(config).messages[1]
+
+
+def test_bibtidy_leaves_a_malformed_file_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY, bibtex=_fake_bibtex(BLG_SWALLOWED, 2))
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(main, ["bibtidy", "--no-docker"])
+    assert result.exit_code == 1
+    assert "refs.bib has a syntax error BibTeX stops at; left untouched" in result.output
+    assert "refs.bib, line 4: Illegal end of database file" in result.output
+    assert "--force" in result.output
+    assert (tmp_path / "refs.bib").read_text() == UNTIDY
+
+    forced = CliRunner().invoke(main, ["bibtidy", "--no-docker", "--force"])
+    assert forced.exit_code == 0, forced.output
+    assert (tmp_path / "refs.bib").read_text() == TIDY
+
+
+def test_force_follows_the_command_into_the_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paperkit import docker
+
+    _tool_project(tmp_path, monkeypatch, OLD_TOOL, UNTIDY)
+    monkeypatch.chdir(tmp_path)
+    commands: list[str] = []
+    monkeypatch.setattr(docker, "build_image", lambda *a, **k: "tag")
+    monkeypatch.setattr(
+        docker, "run_in_docker", lambda config, command, **k: commands.append(command) or 0
+    )
+    assert CliRunner().invoke(main, ["bibtidy", "--force"]).exit_code == 0
+    assert CliRunner().invoke(main, ["bibtidy"]).exit_code == 0
+    assert commands == [
+        "paperkit bibtidy --no-docker --sort --force",
+        "paperkit bibtidy --no-docker --sort",
+    ]

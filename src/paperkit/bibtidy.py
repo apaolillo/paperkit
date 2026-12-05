@@ -10,11 +10,20 @@ before and after, that reads as "tidy". Two defences, both needed since a
 project pins its own bibtex-tidy version: the tool is given a terminal on
 its standard input wherever one can be made, and a run that printed nothing
 is reported as a run that did nothing, never as a clean one.
+
+bibtex-tidy is also not a judge of syntax: of two kinds of malformed file
+it refuses one and rewrites the other with an entry missing, exit 0 either
+way it pleases. BibTeX is the judge, being what reads the file for the
+paper, so it is asked first (`syntax_errors`), and the formatter only gets
+a file BibTeX can read.
 """
 
 import contextlib
 import os
+import re
+import shutil
 import subprocess
+import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,3 +105,57 @@ def run(args: list[str], path: Path) -> TidyRun:
     with _terminal() as stdin:
         proc = subprocess.run(cmd, stdin=stdin, capture_output=True, text=True)
     return TidyRun(proc.returncode, proc.stdout, proc.stderr)
+
+
+# ------------------------------------------------------------- syntax gate
+
+# An error in a .blg ends with where BibTeX stood: "...---line 5 of file x.bib".
+_BLG_ERROR_RE = re.compile(r"^(?P<what>.+?)---line (?P<line>\d+) of file ")
+# A key used twice is an error to BibTeX but no danger to a formatter, and
+# bibtex-tidy reports duplicates itself.
+_NOT_SYNTAX = ("Repeated entry",)
+
+
+@dataclass(frozen=True)
+class SyntaxError_:
+    line: int
+    message: str
+
+    def __str__(self) -> str:
+        return f"line {self.line}: {self.message}"
+
+
+def parse_blg_errors(blg: str) -> list[SyntaxError_]:
+    """The syntax errors in a BibTeX log; warnings and repeated keys are not."""
+    errors = []
+    for line in blg.splitlines():
+        m = _BLG_ERROR_RE.match(line)
+        if m and not m["what"].startswith(_NOT_SYNTAX):
+            errors.append(SyntaxError_(int(m["line"]), m["what"].strip()))
+    return errors
+
+
+def _bibtex() -> str | None:
+    return shutil.which("bibtex")
+
+
+def syntax_errors(path: Path) -> list[SyntaxError_] | None:
+    """What BibTeX objects to in the syntax of *path*; None when it cannot be asked.
+
+    BibTeX reads a copy of the file through an .aux that cites everything,
+    in a scratch directory: nothing of the project is touched, and no style
+    of the project is needed (the entries are parsed before any style
+    function runs on them). Without a `bibtex` to run, as in a Typst image,
+    there is no answer, which is not the same as no error.
+    """
+    if _bibtex() is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix="paperkit-bibsyntax-") as scratch:
+        shutil.copyfile(path, Path(scratch) / "check.bib")
+        (Path(scratch) / "check.aux").write_text(
+            "\\relax\n\\citation{*}\n\\bibstyle{plain}\n\\bibdata{check}\n"
+        )
+        trace.command(["bibtex", "check"], cwd=scratch)
+        subprocess.run(["bibtex", "check"], cwd=scratch, capture_output=True, text=True)
+        blg = Path(scratch) / "check.blg"
+        return parse_blg_errors(blg.read_text(errors="replace")) if blg.is_file() else None

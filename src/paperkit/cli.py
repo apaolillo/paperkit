@@ -665,22 +665,31 @@ def _plot_host(
     help="Sort entries by key and fields within entries "
     "(default: [checks] bibtex_tidy.sort, itself true)",
 )
+@click.option(
+    "--force",
+    is_flag=True,
+    help="Tidy even if BibTeX finds a syntax error in the file",
+)
 @click.pass_context
-def bibtidy(ctx: click.Context, no_docker: bool, sort: bool | None) -> None:
+def bibtidy(ctx: click.Context, no_docker: bool, sort: bool | None, force: bool) -> None:
     """Run bibtex-tidy on the bib file (in-place).
 
     --no-sort keeps the file's own entry and field order and applies the
     other defaults. Without the flag, [checks] bibtex_tidy.sort decides, so
     the tidiness check in `paperkit build` agrees with this command.
+
+    BibTeX reads the file first, and a file with a syntax error is left
+    untouched: the formatter is no judge of syntax, and can rewrite a
+    malformed file with an entry missing. --force skips that.
     """
     config = _get_config(ctx)
     if sort is not None:
         config.checks.bibtex_tidy.sort = sort
 
     if no_docker:
-        _tidy_host(config)
+        _tidy_host(config, force=force)
     else:
-        _tidy_docker(config, verbose=ctx.obj["verbose"])
+        _tidy_docker(config, verbose=ctx.obj["verbose"], force=force)
 
 
 @main.command(name="tidy", hidden=True)
@@ -690,10 +699,10 @@ def bibtidy(ctx: click.Context, no_docker: bool, sort: bool | None) -> None:
 def tidy(ctx: click.Context, no_docker: bool, sort: bool | None) -> None:
     """Deprecated alias for `bibtidy`."""
     click.echo("warning: 'paperkit tidy' is now 'paperkit bibtidy'.", err=True)
-    ctx.invoke(bibtidy, no_docker=no_docker, sort=sort)
+    ctx.invoke(bibtidy, no_docker=no_docker, sort=sort, force=False)
 
 
-def _tidy_host(config: PaperkitConfig) -> None:
+def _tidy_host(config: PaperkitConfig, force: bool = False) -> None:
     """Run bibtex-tidy directly on the host."""
     import shutil
 
@@ -711,6 +720,16 @@ def _tidy_host(config: PaperkitConfig) -> None:
     profile = get_profile(config.profile_name)
     sort = config.checks.bibtex_tidy.sort
     tidy_args = profile.bibtex_tidy_args(sort=sort)
+
+    # BibTeX reads the file first. bibtex-tidy is no judge of syntax: it
+    # rewrites some malformed files with an entry missing and exits 0.
+    errors = None if force else tidy_tool.syntax_errors(bib_path)
+    if errors:
+        click.echo(f"{config.bib} has a syntax error BibTeX stops at; left untouched:", err=True)
+        for error in errors:
+            click.echo(f"  {config.bib}, {error}", err=True)
+        click.echo("Fix it and run again, or pass --force to tidy anyway.", err=True)
+        sys.exit(1)
 
     how = "sorted" if sort else "unsorted"
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} ({how}) ..."))
@@ -734,7 +753,7 @@ def _tidy_host(config: PaperkitConfig) -> None:
     click.echo(f"  {_BOLD}\u2705 {config.bib} tidied{_RESET}")
 
 
-def _tidy_docker(config: PaperkitConfig, verbose: bool = False) -> None:
+def _tidy_docker(config: PaperkitConfig, verbose: bool = False, force: bool = False) -> None:
     """Run bibtex-tidy inside the Docker container."""
     from paperkit.docker import build_image, run_in_docker
 
@@ -744,7 +763,11 @@ def _tidy_docker(config: PaperkitConfig, verbose: bool = False) -> None:
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} in Docker ..."))
     # The inner invocation re-reads .paperkit.toml, so pass the sort choice along.
     sort_flag = "--sort" if config.checks.bibtex_tidy.sort else "--no-sort"
-    rc = run_in_docker(config, f"{_inner()} bibtidy --no-docker {sort_flag}", verbose=verbose)
+    rc = run_in_docker(
+        config,
+        f"{_inner()} bibtidy --no-docker {sort_flag}{' --force' if force else ''}",
+        verbose=verbose,
+    )
     if rc:
         sys.exit(rc)
 
