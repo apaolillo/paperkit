@@ -39,6 +39,43 @@ Three kinds of statement, kept apart by name:
 - **Hazards** (`test_hazard_*`): things the tool does that paperkit does not
   want and cannot prevent, pinned so that a change either way is noticed.
 
+## The pins, and how one moves
+
+| Tool | Pinned by | Qualified by |
+|---|---|---|
+| bibtex-tidy | `bibtidy.KNOWN_GOOD_VERSION` | `qualification/bibtex_tidy` |
+| Typst | `typst.KNOWN_GOOD_VERSION`, `KNOWN_GOOD_SHA256` | the Typst fixtures and examples (`scripts/build_fixtures.sh --docker`) |
+| uv | `plots.KNOWN_GOOD_UV`, `KNOWN_GOOD_UV_SHA256` | `examples/usenix`, whose build regenerates a figure and compares its bytes |
+| TeX Live | `texlive.KNOWN_GOOD_SNAPSHOT`, `KNOWN_GOOD_TLPDB_SHA512` | the LaTeX fixtures and examples |
+
+A project can override each in its `.paperkit.toml`; these are what a new
+project gets and what paperkit's own image builds use.
+
+A pin moves on purpose, never because something newer exists:
+
+1. **Read what changed** upstream between the pin and the candidate.
+2. **Run the suite against the candidate**:
+   `./scripts/qualify.sh --docker --bibtex-tidy X.Y.Z`. Every failure is a
+   difference in behaviour; read each one. A `known_defect` test that fails
+   means a defect was fixed or a new version has it: update the test and, if
+   a workaround in paperkit became unnecessary, say so there.
+3. **Decide.** A change in the golden files is a change in what every user's
+   bibliography looks like after `paperkit bibtidy`, and makes files that
+   were tidy untidy: it needs a line in the CHANGELOG under Changed, or it is
+   a reason not to bump. A candidate that fails a behaviour test is not
+   qualified; record it in the version table below with the reason, so the
+   question is not asked again at the next release.
+4. **Move the pin**: the one constant, then `REGENERATE=1
+   ./scripts/qualify.sh --docker` if the golden files change, and review
+   that diff like code.
+5. **Run everything**: `./scripts/all_checks.sh`, `./scripts/qualify.sh
+   --docker`, `./scripts/build_fixtures.sh --docker`.
+
+A tool without a suite here is qualified only by the fixture builds, which
+show that clean papers stay clean and nothing more. When a tool surprises
+paperkit, the fix comes with a test in this directory that states what was
+assumed.
+
 ## bibtex-tidy
 
 `bibtex_tidy/input.bib` is the corner-case input: quoted and braced values,

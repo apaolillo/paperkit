@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from paperkit import archive, profiles
+from paperkit import archive, bibtidy, profiles
 from paperkit.config import (
     ChecksConfig,
     PageLimitsConfig,
@@ -145,7 +145,7 @@ def test_acm_and_ieee_build_on_base_for_everything_else() -> None:
         p = cls()
         assert p.docker_packages() == base.docker_packages() == []
         assert p.bibtex_tidy_args() == base.bibtex_tidy_args()
-        assert p.bibtex_tidy_version() == base.bibtex_tidy_version() == "1.14.0"
+        assert p.bibtex_tidy_version() == base.bibtex_tidy_version() == bibtidy.KNOWN_GOOD_VERSION
 
 
 def test_sorting_off_drops_exactly_the_reordering_arguments() -> None:

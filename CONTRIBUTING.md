@@ -42,6 +42,11 @@ those, build the fixture papers and the examples too:
 ./scripts/build_fixtures.sh --docker   # or without the flag, on a host with TeX
 ```
 
+A change to how paperkit drives an external tool (bibtex-tidy, Typst, uv,
+the PDF tools) comes with a statement of what it assumes about that tool, as
+a test under `qualification/`, run by `./scripts/qualify.sh --docker`; the
+unit suite cannot hold it, since it never runs a tool.
+
 CI does the same on pull requests that touch those files, and weekly. The
 examples under `examples/` are held to `--strict` in the image: a new
 profile comes with an example named after it, and a change to an example

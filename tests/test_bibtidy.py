@@ -264,3 +264,14 @@ def test_the_check_warns_on_duplicates_printed_on_stderr(
     result = checks.check_bibtex_tidy(config)
     assert result.status == checks.CheckStatus.WARNING
     assert "citation key a has already been used" in result.messages[-1]
+
+
+def test_the_pin_has_one_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A bump is one line; the default, the profiles and `paperkit init` follow.
+    pin = bibtidy.KNOWN_GOOD_VERSION
+    assert PaperkitConfig().checks.bibtex_tidy.version == pin
+    assert BaseProfile().bibtex_tidy_version() == pin
+    monkeypatch.chdir(tmp_path)
+    assert CliRunner().invoke(main, ["init", "--texlive", "distro"]).exit_code == 0
+    assert f'version = "{pin}"' in (tmp_path / ".paperkit.toml").read_text()
+    assert load_config(tmp_path / ".paperkit.toml").checks.bibtex_tidy.version == pin

@@ -496,6 +496,7 @@ uv run mypy src              # type checking
 uv run pytest                # tests
 
 ./scripts/build_fixtures.sh --docker   # real builds of tests/papers and examples/, through the images
+./scripts/qualify.sh --docker          # the external tools, against what paperkit assumes of them
 ```
 
 The unit suite needs no TeX and runs in a second. The fixture papers and the

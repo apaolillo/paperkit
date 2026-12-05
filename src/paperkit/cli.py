@@ -16,6 +16,7 @@ from pathlib import Path
 import click
 
 from paperkit import __version__, reproducible, texlive, trace, typst
+from paperkit import bibtidy as tidy_tool  # `bibtidy` is the command below
 from paperkit.config import PaperkitConfig, load_config
 
 # ANSI
@@ -696,7 +697,6 @@ def _tidy_host(config: PaperkitConfig) -> None:
     """Run bibtex-tidy directly on the host."""
     import shutil
 
-    from paperkit import bibtidy
     from paperkit.profiles import get_profile
 
     bib_path = config.root / config.bib if config.bib else None
@@ -714,10 +714,10 @@ def _tidy_host(config: PaperkitConfig) -> None:
 
     how = "sorted" if sort else "unsorted"
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} ({how}) ..."))
-    proc = bibtidy.run(tidy_args, bib_path)
+    proc = tidy_tool.run(tidy_args, bib_path)
 
     if proc.did_nothing:
-        click.echo(f"{bibtidy.DID_NOTHING}. {config.bib} is unchanged.", err=True)
+        click.echo(f"{tidy_tool.DID_NOTHING}. {config.bib} is unchanged.", err=True)
         sys.exit(1)
     if proc.returncode != 0:
         click.echo(f"bibtex-tidy failed (exit {proc.returncode})")
@@ -824,7 +824,7 @@ final_newline = true
 unused_bib = true
 font_embedding = true
 no_type3 = true
-bibtex_tidy = {{ enabled = true, version = "1.14.0" }}
+bibtex_tidy = {{ enabled = true, version = "{tidy_tool.KNOWN_GOOD_VERSION}" }}
 
 # [page_limits]
 # before_refs = 12
@@ -941,7 +941,7 @@ unused_bib = true
 font_embedding = true
 no_type3 = true
 overfull_boxes = true
-bibtex_tidy = {{ enabled = true, version = "1.14.0" }}
+bibtex_tidy = {{ enabled = true, version = "{tidy_tool.KNOWN_GOOD_VERSION}" }}
 
 # Page-count limits: leave fields unset to get an informational report only.
 # Auto-detects the references and acknowledgments sections from the .aux file

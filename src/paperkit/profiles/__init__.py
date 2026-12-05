@@ -12,6 +12,8 @@ the project sets itself wins.
 
 from typing import Any
 
+from paperkit import bibtidy
+
 Defaults = dict[str, dict[str, Any]]
 
 
@@ -53,7 +55,7 @@ class BaseProfile:
         return args if sort else [a for a in args if a not in self.SORT_ARGS]
 
     def bibtex_tidy_version(self) -> str:
-        return "1.14.0"
+        return bibtidy.KNOWN_GOOD_VERSION
 
 
 _PROFILES: dict[str, type[BaseProfile]] = {}

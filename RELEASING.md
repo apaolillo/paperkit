@@ -17,6 +17,13 @@ Prereqs:
 - `plots.KNOWN_GOOD_UV` / `KNOWN_GOOD_UV_SHA256` and `typst.KNOWN_GOOD_VERSION` /
   `KNOWN_GOOD_SHA256` name releases verified with the fixture builds; bump
   them when a newer one has been through `scripts/build_fixtures.sh --docker`.
+- `bibtidy.KNOWN_GOOD_VERSION` is the newest bibtex-tidy that passes
+  `./scripts/qualify.sh --docker`. Check the candidates released since the
+  last paperkit release, and move it only as
+  [qualification/README.md](qualification/README.md) describes: newer is not
+  the same as qualified.
+- The `qualify` workflow is green, and its report on the latest upstream
+  versions has been read.
 - [uv](https://docs.astral.sh/uv/) is installed.
 
 Versioning Tag format: `v0.X.Y`

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from paperkit import plots, reproducible, typst
+from paperkit import bibtidy, plots, reproducible, typst
 from paperkit.plots import PlotEntry, PlotsConfig  # noqa: F401
 from paperkit.profiles import get_profile
 from paperkit.typst import TypstConfig
@@ -19,7 +19,7 @@ from paperkit.typst import TypstConfig
 @dataclass
 class BibtexTidyConfig:
     enabled: bool = True
-    version: str = "1.14.0"
+    version: str = bibtidy.KNOWN_GOOD_VERSION
     # Sort entries by key and fields within entries. False keeps the file's
     # own order, for both `paperkit bibtidy` and the tidiness check.
     sort: bool = True
