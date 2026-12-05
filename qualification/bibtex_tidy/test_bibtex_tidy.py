@@ -287,6 +287,52 @@ class BibtexTidy(unittest.TestCase):
             self.assertTrue(any("syntax error BibTeX stops at" in m for m in result.messages))
             self.assertTrue(any("line 5" in m for m in result.messages), result.messages)
 
+    def _bibtidy(self, *flags: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["paperkit", "bibtidy", "--no-docker", *flags],
+            cwd=self.tmp,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_paperkit_restores_a_file_whose_string_sorting_would_move(self) -> None:
+        # The answer to test_hazard_sorting_can_move_a_string_after_its_use:
+        # the real tool does move it, and paperkit puts the file back.
+        original = (HERE / "string_order.bib").read_text()
+        self._project(original)
+        run = self._bibtidy()
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn("@string venue would end up after alpha", run.stdout + run.stderr)
+        self.assertEqual((self.tmp / "refs.bib").read_text(), original)
+
+        # Without sorting there is nothing to restore.
+        unsorted = self._bibtidy("--no-sort")
+        self.assertEqual(unsorted.returncode, 0, unsorted.stdout + unsorted.stderr)
+        text = (self.tmp / "refs.bib").read_text()
+        self.assertLess(text.index("@string{venue"), text.index("@misc{zeta"))
+        self.assertEqual(bibtidy.strings_defined_late(text), [])
+
+    def test_paperkit_refuses_the_file_the_tool_would_shorten(self) -> None:
+        # The answer to test_hazard_an_unclosed_value_swallows_the_next_entry.
+        # With BibTeX in the image the gate stops it; forced past the gate,
+        # the comparison of keys still restores the file.
+        original = (HERE / "swallowed.bib").read_text()
+        self._project(original)
+        run = self._bibtidy()
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual((self.tmp / "refs.bib").read_text(), original)
+        self.assertEqual(
+            bibtidy.damage(original, self.tidy("swallowed.bib")[0].read_text()),
+            ["1 entry(ies) would be lost: intact"],
+        )
+
+    def test_the_golden_files_are_no_damage(self) -> None:
+        # The comparison must not cry wolf on an ordinary tidy.
+        source = (HERE / "input.bib").read_text()
+        for name in ("sorted.bib", "unsorted.bib"):
+            self.assertEqual(bibtidy.damage(source, (GOLDEN / name).read_text()), [], name)
+
     def test_the_check_reports_duplicates(self) -> None:
         config = load_config(self._project((HERE / "duplicates.bib").read_text()))
         result = checks.check_bibtex_tidy(config)

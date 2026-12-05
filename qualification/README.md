@@ -104,8 +104,8 @@ What the suite found when it was written, at 1.14.0:
 |---|---|---|
 | Without a terminal on stdin the tool exits 0 and does nothing ([#489](https://github.com/FlamingTempura/bibtex-tidy/issues/489)); fixed in 1.16.0 | known defect | `paperkit.bibtidy` gives it a pseudo-terminal, and never takes a silent run for an answer |
 | An entry that is never closed: exit 1, file untouched | behaviour | the check reports the tool's error |
-| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer | hazard | BibTeX reads the file first and refuses it, so the formatter never sees it |
-| Sorting by key can move a `@string` definition after an entry that uses it; BibTeX then drops the value | hazard | none yet; `sort = false` avoids it |
+| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer | hazard | BibTeX reads the file first and refuses it; where there is no BibTeX, the count of entry keys before and after restores the file |
+| Sorting by key can move a `@string` definition after an entry that uses it; BibTeX then drops the value | hazard | paperkit compares the file before and after, restores it, and says to tidy without sorting; the check reports a file already in that state |
 
 And about the versions after the pin:
 

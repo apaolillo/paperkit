@@ -617,6 +617,22 @@ def check_bibtex_tidy(config: PaperkitConfig) -> CheckResult:
         original = bib_path.read_text()
         tidied = tmp_path.read_text()
 
+        # What is wrong with the file as it stands, whatever its format.
+        for name, key in bibtidy.strings_defined_late(original):
+            result.status = CheckStatus.WARNING
+            result.messages.append(
+                f"@string {name} is defined after {key}, which uses it: "
+                "BibTeX leaves that field empty"
+            )
+        # And what tidying it would break: then the advice below is to not
+        # run the command as it is.
+        problems = bibtidy.damage(original, tidied)
+        if problems:
+            result.status = CheckStatus.WARNING
+            result.messages.append(f"{config.bib} cannot be tidied safely as it is:")
+            result.messages += [f"  {problem}" for problem in problems]
+            return result
+
         if original == tidied:
             result.messages.append(f"{config.bib} is tidy")
         else:

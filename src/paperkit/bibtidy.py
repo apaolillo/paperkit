@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -159,3 +160,65 @@ def syntax_errors(path: Path) -> list[SyntaxError_] | None:
         subprocess.run(["bibtex", "check"], cwd=scratch, capture_output=True, text=True)
         blg = Path(scratch) / "check.blg"
         return parse_blg_errors(blg.read_text(errors="replace")) if blg.is_file() else None
+
+
+# ------------------------------------------------------------ after the fact
+
+# An entry starts a line: "@type{key,". Seen from here, a "@misc{..." that a
+# malformed value swallowed is text inside a field, not an entry.
+_ENTRY_RE = re.compile(r"^[ \t]*@(\w+)[ \t]*[{(][ \t]*([^,\s{}()]+)", re.MULTILINE)
+_NOT_ENTRIES = {"string", "preamble", "comment"}
+_STRING_DEF_RE = re.compile(r"^[ \t]*@string[ \t]*[{(][ \t]*([^\s=]+)[ \t]*=", re.M | re.I)
+
+
+def entry_keys(text: str) -> Counter[str]:
+    """How many entries carry each key (a duplicate key counts twice)."""
+    return Counter(
+        m.group(2) for m in _ENTRY_RE.finditer(text) if m.group(1).lower() not in _NOT_ENTRIES
+    )
+
+
+def strings_defined_late(text: str) -> list[tuple[str, str]]:
+    """(@string name, key of the first entry using it) where the use comes first.
+
+    BibTeX reads a file once, top to bottom: a macro used before its
+    @string is undefined there, and the field comes out empty with only a
+    warning. A use is the bare name as a field's value or a part of one
+    joined with `#`.
+    """
+    late = []
+    for definition in _STRING_DEF_RE.finditer(text):
+        name = definition.group(1)
+        use = re.search(
+            rf"(?:=|\#)[ \t]*{re.escape(name)}[ \t]*(?=[,}}#]|\r?\n)",
+            text[: definition.start()],
+            re.IGNORECASE,
+        )
+        if use is None:
+            continue
+        entries = list(_ENTRY_RE.finditer(text[: use.start()]))
+        late.append((name, entries[-1].group(2) if entries else "?"))
+    return late
+
+
+def damage(before: str, after: str) -> list[str]:
+    """What tidying broke, comparing the file before and after: nothing, normally.
+
+    A formatter may change how a bibliography looks and the order of its
+    entries, not what it says. Two ways it can: entries that are gone, and
+    a @string moved behind an entry that uses it (sorting does that, since
+    a definition travels with the entry that follows it).
+    """
+    problems = []
+    lost = entry_keys(before) - entry_keys(after)
+    if lost:
+        names = ", ".join(sorted(lost.elements()))
+        problems.append(f"{sum(lost.values())} entry(ies) would be lost: {names}")
+    was_late = set(strings_defined_late(before))
+    for name, key in strings_defined_late(after):
+        if (name, key) not in was_late:
+            problems.append(
+                f"@string {name} would end up after {key}, which uses it "
+                "(BibTeX then leaves the field empty); tidy without sorting"
+            )
+    return problems

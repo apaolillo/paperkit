@@ -413,3 +413,97 @@ def test_force_follows_the_command_into_the_container(
         "paperkit bibtidy --no-docker --sort --force",
         "paperkit bibtidy --no-docker --sort",
     ]
+
+
+# ------------------------------------------------------------ after the fact
+
+BEFORE = (
+    '@string{venue = "A Venue"}\n\n'
+    "@misc{zeta,\n  booktitle = venue,\n}\n\n"
+    "@misc{alpha,\n  note = {In } # venue,\n}\n"
+)
+# What sorting by key makes of it: the definition travels with zeta.
+SORTED = (
+    "@misc{alpha,\n  note = {In } # venue,\n}\n\n"
+    '@string{venue = "A Venue"}\n\n'
+    "@misc{zeta,\n  booktitle = venue,\n}\n"
+)
+# What a swallowed entry looks like afterwards: its text inside a value.
+SWALLOWED = "@misc{zeta,\n  booktitle = {venue @misc{alpha, note = {In }}},\n}\n"
+
+
+def test_entry_keys_are_counted_and_definitions_are_not_entries() -> None:
+    assert bibtidy.entry_keys(BEFORE) == {"zeta": 1, "alpha": 1}
+    assert bibtidy.entry_keys("@misc{a,}\n@MISC{a,}\n@comment{x}\n@preamble{y}\n") == {"a": 2}
+    assert bibtidy.entry_keys(SWALLOWED) == {"zeta": 1}  # alpha is text now, not an entry
+
+
+def test_a_string_defined_after_its_use_is_found() -> None:
+    assert bibtidy.strings_defined_late(BEFORE) == []
+    assert bibtidy.strings_defined_late(SORTED) == [("venue", "alpha")]
+    # A word in braces is text, not a use of the macro; nor is a longer name.
+    text = '@misc{a,\n  title = {venue},\n  note = venues,\n}\n@string{venue = "V"}\n'
+    assert bibtidy.strings_defined_late(text) == []
+
+
+def test_damage_is_what_changed_in_meaning() -> None:
+    assert bibtidy.damage(BEFORE, BEFORE) == []
+    assert bibtidy.damage(BEFORE, BEFORE.replace("  booktitle", "  booktitle   ")) == []
+    (moved,) = bibtidy.damage(BEFORE, SORTED)
+    assert moved.startswith("@string venue would end up after alpha, which uses it")
+    (lost,) = bibtidy.damage(BEFORE, SWALLOWED)
+    assert lost == "1 entry(ies) would be lost: alpha"
+    # Already so before tidying: not something tidying did.
+    assert bibtidy.damage(SORTED, SORTED) == []
+
+
+# A formatter that sorts the two entries of BEFORE, as bibtex-tidy does.
+SORTING_TOOL = f"""#!/bin/sh
+[ "$1" = "--version" ] && {{ echo v1.14.0; exit 0; }}
+for file; do :; done
+echo "Tidying..."
+cat > "$file" <<'BIB'
+{SORTED}BIB
+echo "Done."
+"""
+
+
+def test_bibtidy_restores_a_file_that_tidying_would_damage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tool_project(tmp_path, monkeypatch, SORTING_TOOL, BEFORE)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(main, ["bibtidy", "--no-docker"])
+    assert result.exit_code == 1
+    assert "Tidying would damage refs.bib; it was restored" in result.output
+    assert "@string venue would end up after alpha" in result.output
+    assert "--no-sort" in result.output
+    assert (tmp_path / "refs.bib").read_text() == BEFORE
+
+    forced = CliRunner().invoke(main, ["bibtidy", "--no-docker", "--force"])
+    assert forced.exit_code == 0
+    assert (tmp_path / "refs.bib").read_text() == SORTED
+
+
+def test_the_check_says_when_tidying_would_damage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _tool_project(tmp_path, monkeypatch, SORTING_TOOL, BEFORE)
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert "refs.bib cannot be tidied safely as it is:" in result.messages
+    assert any("@string venue would end up after alpha" in m for m in result.messages)
+    assert not any("To fix, run" in m for m in result.messages)  # not advice to follow
+
+
+def test_the_check_reports_a_string_already_defined_late(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A file tidied before this guard existed: tidy by format, wrong by order.
+    config = _tool_project(tmp_path, monkeypatch, SORTING_TOOL, SORTED)
+    result = checks.check_bibtex_tidy(config)
+    assert result.status == checks.CheckStatus.WARNING
+    assert (
+        "@string venue is defined after alpha, which uses it: BibTeX leaves that field empty"
+        in result.messages
+    )

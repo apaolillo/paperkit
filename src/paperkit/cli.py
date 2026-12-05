@@ -733,7 +733,18 @@ def _tidy_host(config: PaperkitConfig, force: bool = False) -> None:
 
     how = "sorted" if sort else "unsorted"
     click.echo(_header(f"\U0001f9f9 Tidying {config.bib} ({how}) ..."))
+    before = bib_path.read_text()
     proc = tidy_tool.run(tidy_args, bib_path)
+    # A formatter changes how the file looks, not what it says. If entries
+    # are gone or a @string moved behind its use, put the file back.
+    problems = [] if force else tidy_tool.damage(before, bib_path.read_text())
+    if problems:
+        bib_path.write_text(before)
+        click.echo(f"Tidying would damage {config.bib}; it was restored:", err=True)
+        for problem in problems:
+            click.echo(f"  {problem}", err=True)
+        click.echo("Run with --no-sort, or pass --force to tidy anyway.", err=True)
+        sys.exit(1)
 
     if proc.did_nothing:
         click.echo(f"{tidy_tool.DID_NOTHING}. {config.bib} is unchanged.", err=True)

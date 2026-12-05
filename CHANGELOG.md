@@ -57,6 +57,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the command stops, names the line and leaves the file untouched (`--force`
   tidies anyway), and the tidy check reports the error instead of comparing
   formats. Where there is no BibTeX, as in a Typst image, nothing changes.
+- `paperkit bibtidy` restores the bibliography when tidying would change
+  what it says and not only how it looks: an entry gone, or a `@string`
+  definition moved behind an entry that uses it, which sorting by key does
+  and which makes BibTeX leave the field empty. The tidy check reports
+  both, including a file already left in that state by an earlier run.
 - The bibtex-tidy check no longer reports an untidy bibliography as tidy
   where there is no terminal, such as a CI job running inside the image.
   bibtex-tidy before 1.16.0 exits 0 without a word and without touching the
