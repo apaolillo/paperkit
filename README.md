@@ -284,6 +284,9 @@ ack_counts_as_content = true   # acks sit inside the 14 pages
 With several targets, these are the limits of the first one. A supplementary
 file or a preprint has none unless it gets its own table,
 `[page_limits.targets.NAME]`, and its pages are still reported.
+A venue that allows more pages after acceptance is a stage:
+`[page_limits.stages.NAME]` holds its limits, selected by `[project] stage`
+or `--stage NAME`.
 
 A check whose tool is missing (e.g. `pdffonts`, `bibtex-tidy`) is reported as
 **skipped** (yellow) and makes the verdict "OK with warnings", so it never

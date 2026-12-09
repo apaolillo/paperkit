@@ -181,6 +181,10 @@ the first one. Another target is held to a limit only when it has a table of
 its own, `[page_limits.targets.NAME]`; without one its row shows the counts
 and `no limit`, and is never flagged.
 
+`[project] stage`, or `--stage NAME` for one run, applies the limits of a
+`[page_limits.stages.NAME]` table, for a venue whose camera-ready limit
+differs from the submission's. The row then starts with the stage's name.
+
 ## Turning a check off
 
 Every check is a key in `[checks]` (see

@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   venue that also limits the supplementary material. The table holds its
   own `total`, `before_refs` and `before_ack`, and inherits how the sections
   are detected.
+- Page limits per stage: `[page_limits.stages.NAME]` holds the limits of
+  another moment of the paper's life, typically the camera-ready version,
+  laid over `[page_limits]`. `[project] stage` selects one, `paperkit build
+  --stage NAME` and `paperkit check --stage NAME` select one for a run, and
+  the Pages row names it. A stage without a table is an error.
 - `paperkit image` builds the project's Docker image and stops there, for a
   pipeline whose first job builds and pushes the image and whose second job
   runs in it. `-q` prints the image tag and nothing else on stdout, with

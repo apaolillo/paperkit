@@ -543,6 +543,9 @@ def check_pages(config: PaperkitConfig, build_result: BuildResult) -> CheckResul
             parts.append("no limit for this target")
 
     summary = " \u2502 ".join(parts) if parts else "no data"
+    if config.stage:
+        # Whose limits these are, when the file holds several sets.
+        summary = f"{config.stage}: {summary}"
     if overages:
         result.status = CheckStatus.ERROR
         result.messages.append(summary)

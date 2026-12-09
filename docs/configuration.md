@@ -19,6 +19,7 @@ is absent, so the shortest useful config is an empty file: one target called
 | `mains` | string or list | unset | Alias of `main`; both are merged if both appear |
 | `content_dirs` | list | `["content"]` | Directories holding the other `.tex` sources |
 | `bib` | string | `""` | The bibliography file; empty disables the bib checks |
+| `stage` | string | unset | The stage whose page limits apply, see [Stages](#stages) |
 
 A target name may be a glob, matched against `<root>/<pattern>.tex`:
 `main = "paper*"` picks up every matching file, sorted, and a glob matching
@@ -347,6 +348,33 @@ and `before_ack` and does not inherit them from `[page_limits]`. It does
 inherit `ack_counts_as_content` and the two patterns, and may set them. An
 unknown key or a name that is not a target is an error. The first target can
 have a table too, which then replaces the limits of `[page_limits]` for it.
+
+### Stages
+
+A venue often allows more pages after acceptance. A stage holds the limits
+of such a moment, laid over the tables above:
+
+```toml
+[project]
+stage = "camera-ready"               # added once the paper is accepted
+
+[page_limits]
+before_refs = 12
+
+[page_limits.stages.camera-ready]
+before_refs = 14
+```
+
+Without `stage` the plain tables apply. A stage changes only the keys it
+sets and keeps the rest, per-target tables included, and it can carry its
+own `targets` tables. The name is free; it must be one that has a table, so
+a misspelled stage is an error and never a silent return to the other
+limits. `paperkit build --stage NAME` and `paperkit check --stage NAME`
+select a stage for one run, over the file. The Pages row starts with the
+name of the stage in use.
+
+The stage moves the page limits and nothing else: the class options and the
+author block of the final version stay in the sources.
 
 ## [zip]
 

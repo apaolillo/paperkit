@@ -56,14 +56,17 @@ def main(ctx: click.Context, config_path: Path | None, verbose: bool) -> None:
         trace.enable()
 
 
-def _get_config(ctx: click.Context) -> PaperkitConfig:
+_STAGE_HELP = "Apply the page limits of this stage ([page_limits.stages.NAME])"
+
+
+def _get_config(ctx: click.Context, stage: str | None = None) -> PaperkitConfig:
     """Load the project config, or exit with the problem rather than a traceback.
 
     A wrong `[profile] name` fails here too, since the loader resolves the
     profile for its defaults before anything else.
     """
     try:
-        config = load_config(ctx.obj.get("config_path"))
+        config = load_config(ctx.obj.get("config_path"), stage=stage)
     except (ValueError, FileNotFoundError) as e:
         click.echo(f"error: {e}", err=True)
         sys.exit(1)
@@ -114,6 +117,7 @@ def _resolve_targets(config: PaperkitConfig, names: tuple[str, ...]) -> list[str
     is_flag=True,
     help="Also fail on warnings, skipped checks and page-limit overruns",
 )
+@click.option("--stage", default=None, metavar="NAME", help=_STAGE_HELP)
 @click.pass_context
 def build(
     ctx: click.Context,
@@ -121,6 +125,7 @@ def build(
     no_docker: bool,
     jobs: int | None,
     strict: bool,
+    stage: str | None,
 ) -> None:
     """Build the paper PDF (loops over config.mains).
 
@@ -128,7 +133,7 @@ def build(
     or without the .tex extension; each must be one of config.mains. Building
     a single main prints the full detailed report instead of the summary table.
     """
-    config = _get_config(ctx)
+    config = _get_config(ctx, stage)
     # config.mains keeps every target: bibliography checks look at the targets
     # not being built too, when they share a bib file.
     targets = _resolve_targets(config, names)
@@ -357,7 +362,7 @@ def _build_docker(
     rc = run_in_docker(
         config,
         f"{_inner()} build --no-docker --jobs {jobs}"
-        f"{' --strict' if strict else ''}{_shell_args(names)}",
+        f"{' --strict' if strict else ''}{_stage_arg(config)}{_shell_args(names)}",
         verbose=verbose,
         env=reproducible.container_env(source_date),
     )
@@ -368,6 +373,11 @@ def _build_docker(
 def _inner() -> str:
     """The paperkit to run inside the container: as verbose as this one."""
     return "paperkit -v" if trace.enabled() else "paperkit"
+
+
+def _stage_arg(config: PaperkitConfig) -> str:
+    """The stage in use, for the paperkit inside the container."""
+    return f" --stage {shlex.quote(config.stage)}" if config.stage else ""
 
 
 def _shell_args(args: tuple[str, ...]) -> str:
@@ -383,8 +393,15 @@ def _shell_args(args: tuple[str, ...]) -> str:
     is_flag=True,
     help="Also fail on warnings, skipped checks and page-limit overruns",
 )
+@click.option("--stage", default=None, metavar="NAME", help=_STAGE_HELP)
 @click.pass_context
-def check(ctx: click.Context, names: tuple[str, ...], no_docker: bool, strict: bool) -> None:
+def check(
+    ctx: click.Context,
+    names: tuple[str, ...],
+    no_docker: bool,
+    strict: bool,
+    stage: str | None,
+) -> None:
     """Run checks on existing build output and print full per-main reports.
 
     With no NAMES, checks every main in config.mains. NAMES may be given with
@@ -392,7 +409,7 @@ def check(ctx: click.Context, names: tuple[str, ...], no_docker: bool, strict: b
     run in the Docker image by default, so their tools (pdffonts,
     bibtex-tidy, ...) are the ones the build used, not the host's.
     """
-    config = _get_config(ctx)
+    config = _get_config(ctx, stage)
     targets = _resolve_targets(config, names)
 
     if no_docker:
@@ -414,7 +431,8 @@ def _check_docker(
     build_image(config, verbose=verbose)
     rc = run_in_docker(
         config,
-        f"{_inner()} check --no-docker{' --strict' if strict else ''}{_shell_args(names)}",
+        f"{_inner()} check --no-docker{' --strict' if strict else ''}"
+        f"{_stage_arg(config)}{_shell_args(names)}",
         verbose=verbose,
     )
     if rc:

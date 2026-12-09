@@ -118,6 +118,9 @@ class PaperkitConfig:
     # equals mains[0]. mains is the canonical list the build/check loops over.
     main: str = "main"
     mains: list[str] = field(default_factory=list)
+    # The stage of the paper's life whose page limits apply, naming a
+    # [page_limits.stages.NAME] table. None: the plain [page_limits].
+    stage: str | None = None
     content_dirs: list[str] = field(default_factory=lambda: ["content"])
     bib: str = ""
 
@@ -417,38 +420,84 @@ def _read_limits(table: dict[str, Any], into: PageLimitsConfig, where: str) -> N
         into.ack_counts_as_content = value
 
 
-def parse_page_limits(raw: Any, mains: list[str]) -> PageLimitsConfig:
-    """Read [page_limits] and its per-target tables.
-
-    A target's table carries its own limits and inherits only how the
-    sections are detected: a supplementary file's rule is rarely the
-    paper's rule plus something.
-    """
-    if not isinstance(raw, dict):
-        raise ValueError("[page_limits]: expected a table")
+def _parse_limit_tables(raw: dict[str, Any], mains: list[str], where: str) -> PageLimitsConfig:
     pl = PageLimitsConfig()
-    _read_limits(raw, pl, "[page_limits]")
+    _read_limits(raw, pl, where)
 
     targets = raw.get("targets", {})
     if not isinstance(targets, dict):
-        raise ValueError("[page_limits] targets: expected one table per target")
+        raise ValueError(f"{where} targets: expected one table per target")
     for name, table in targets.items():
-        where = f"[page_limits.targets.{name}]"
+        at = f"[{where[1:-1]}.targets.{name}]"
         if name not in mains:
-            raise ValueError(f"{where}: no such target (targets: {', '.join(mains)})")
+            raise ValueError(f"{at}: no such target (targets: {', '.join(mains)})")
         if not isinstance(table, dict):
-            raise ValueError(f"{where}: expected a table")
+            raise ValueError(f"{at}: expected a table")
         unknown = sorted(set(table) - set(_LIMIT_KEYS) - set(_DETECTION_KEYS))
         if unknown:
-            raise ValueError(f"{where}: unknown key(s) {', '.join(unknown)}")
+            raise ValueError(f"{at}: unknown key(s) {', '.join(unknown)}")
         own = PageLimitsConfig(
             ack_counts_as_content=pl.ack_counts_as_content,
             refs_pattern=pl.refs_pattern,
             ack_pattern=pl.ack_pattern,
         )
-        _read_limits(table, own, where)
+        _read_limits(table, own, at)
         pl.targets[name] = own
     return pl
+
+
+def _overlay(base: dict[str, Any], stage: dict[str, Any]) -> dict[str, Any]:
+    """*base* with the keys a stage sets; target tables merge key by key."""
+    merged = {**base, **{k: v for k, v in stage.items() if k != "targets"}}
+    if "targets" in stage:
+        base_targets = base.get("targets", {})
+        if not isinstance(stage["targets"], dict) or not isinstance(base_targets, dict):
+            raise ValueError("[page_limits] targets: expected one table per target")
+        targets = dict(base_targets)
+        for name, table in stage["targets"].items():
+            mine = targets.get(name, {})
+            both = isinstance(mine, dict) and isinstance(table, dict)
+            targets[name] = {**mine, **table} if both else table
+        merged["targets"] = targets
+    return merged
+
+
+def parse_page_limits(raw: Any, mains: list[str], stage: str | None = None) -> PageLimitsConfig:
+    """Read [page_limits], its per-target tables and the selected stage.
+
+    A target's table carries its own limits and inherits only how the
+    sections are detected: a supplementary file's rule is rarely the
+    paper's rule plus something. A stage is the opposite, the same
+    documents at another moment, so its table is laid over the others and
+    changes only the keys it sets.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("[page_limits]: expected a table")
+    base = {k: v for k, v in raw.items() if k != "stages"}
+    stages = raw.get("stages", {})
+    if not isinstance(stages, dict):
+        raise ValueError("[page_limits] stages: expected one table per stage")
+
+    # Every stage is read, so a mistake in the one not in use shows up now
+    # and not on the day of the camera-ready.
+    resolved: dict[str | None, PageLimitsConfig] = {
+        None: _parse_limit_tables(base, mains, "[page_limits]")
+    }
+    for name, table in stages.items():
+        where = f"[page_limits.stages.{name}]"
+        if not isinstance(table, dict):
+            raise ValueError(f"{where}: expected a table")
+        unknown = sorted(set(table) - set(_LIMIT_KEYS) - set(_DETECTION_KEYS) - {"targets"})
+        if unknown:
+            raise ValueError(f"{where}: unknown key(s) {', '.join(unknown)}")
+        resolved[name] = _parse_limit_tables(_overlay(base, table), mains, where)
+
+    if stage not in resolved:
+        known = ", ".join(str(s) for s in stages) or "none defined"
+        raise ValueError(
+            f"stage {stage!r}: no [page_limits.stages.{stage}] table (stages: {known})"
+        )
+    return resolved[stage]
 
 
 def _with_profile_defaults(raw: dict[str, Any]) -> dict[str, Any]:
@@ -470,8 +519,11 @@ def _with_profile_defaults(raw: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
-def load_config(path: Path | None = None) -> PaperkitConfig:
-    """Load .paperkit.toml and return a PaperkitConfig."""
+def load_config(path: Path | None = None, stage: str | None = None) -> PaperkitConfig:
+    """Load .paperkit.toml and return a PaperkitConfig.
+
+    *stage* overrides `[project] stage` (the --stage option).
+    """
     if path is None:
         path = find_config()
     raw = _with_profile_defaults(tomllib.loads(path.read_text()))
@@ -484,6 +536,9 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
         cfg.content_dirs = proj["content_dirs"]
     if "bib" in proj:
         cfg.bib = proj["bib"]
+    if "stage" in proj and not isinstance(proj["stage"], str):
+        raise ValueError("[project] stage: expected a string")
+    cfg.stage = stage or proj.get("stage")
 
     # main / mains: accept either key, each may be a string or a list of strings,
     # and entries may be globs that match against <root>/<pattern>.tex.
@@ -596,7 +651,7 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
     cfg.checks = checks
 
     # [page_limits]
-    cfg.page_limits = parse_page_limits(raw.get("page_limits", {}), cfg.mains)
+    cfg.page_limits = parse_page_limits(raw.get("page_limits", {}), cfg.mains, cfg.stage)
 
     # [zip]
     zip_raw = raw.get("zip", {})

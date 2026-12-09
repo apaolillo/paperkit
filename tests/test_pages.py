@@ -262,3 +262,80 @@ def test_no_limits_anywhere_reads_as_before(
 def test_bad_target_tables_are_rejected(tmp_path: Path, extra: str, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         _multi(tmp_path, extra)
+
+
+# -- stages ------------------------------------------------------------------------
+
+_STAGES = """
+[page_limits.targets.supp]
+total = 20
+
+[page_limits.stages.camera-ready]
+before_refs = 14
+
+[page_limits.stages.camera-ready.targets.supp]
+before_refs = 5
+"""
+
+
+def test_without_a_stage_the_plain_tables_apply(tmp_path: Path) -> None:
+    cfg = _multi(tmp_path, _STAGES)
+    assert cfg.stage is None
+    assert cfg.limits_for("paper").before_refs == 12
+    assert cfg.limits_for("supp").before_refs is None
+
+
+def test_a_stage_changes_only_what_it_sets(tmp_path: Path) -> None:
+    _multi(tmp_path, _STAGES)
+    cfg = load_config(tmp_path / ".paperkit.toml", stage="camera-ready")
+    assert cfg.stage == "camera-ready"
+    paper, supp = cfg.limits_for("paper"), cfg.limits_for("supp")
+    assert (paper.before_refs, paper.ack_counts_as_content) == (14, True)
+    # The target keeps its own total and gains the stage's key.
+    assert (supp.total, supp.before_refs) == (20, 5)
+    assert not cfg.limits_for("preprint").has_limit
+
+
+def test_the_file_selects_a_stage_and_the_option_overrides_it(tmp_path: Path) -> None:
+    _multi(tmp_path, _STAGES + "\n[page_limits.stages.submission]\n")
+    path = tmp_path / ".paperkit.toml"
+    path.write_text(path.read_text().replace("[project]", '[project]\nstage = "camera-ready"'))
+    assert load_config(path).limits_for("paper").before_refs == 14
+    assert load_config(path, stage="submission").limits_for("paper").before_refs == 12
+
+
+def test_the_row_names_the_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _multi(tmp_path, _STAGES)
+    cfg = load_config(tmp_path / ".paperkit.toml", stage="camera-ready")
+    stats = pages.PageStats(total=15, refs_page=14, before_refs=13)
+    status, summary = _check_target(monkeypatch, cfg, "paper", stats)
+    assert status == CheckStatus.CLEAN
+    assert summary.startswith("camera-ready: total 15")
+    assert "before refs 13/14" in summary
+
+
+@pytest.mark.parametrize(
+    ("extra", "stage", "message"),
+    [
+        (_STAGES, "camera_ready", "no .page_limits.stages.camera_ready. table"),
+        ("", "final", "none defined"),
+        ("\n[page_limits.stages.final]\ntotl = 3\n", None, "unknown key"),
+        ("\n[page_limits.stages.final]\ntotal = -1\n", None, "number of pages"),
+        ("\n[page_limits.stages.final.targets.nope]\ntotal = 3\n", None, "no such target"),
+        ("\n[page_limits.stages.final.targets.supp]\nx = 3\n", None, "unknown key"),
+    ],
+)
+def test_bad_stages_are_rejected(
+    tmp_path: Path, extra: str, stage: str | None, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        _multi(tmp_path, extra)
+        load_config(tmp_path / ".paperkit.toml", stage=stage)
+
+
+def test_a_non_string_stage_is_rejected(tmp_path: Path) -> None:
+    (tmp_path / "p.tex").write_text("")
+    path = tmp_path / ".paperkit.toml"
+    path.write_text('[project]\nmain = "p"\nstage = 2\n')
+    with pytest.raises(ValueError, match="stage: expected a string"):
+        load_config(path)
