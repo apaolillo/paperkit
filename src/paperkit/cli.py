@@ -443,6 +443,7 @@ def _check_host(config: PaperkitConfig, targets: list[str], strict: bool = False
             )
             continue
         outputs[main] = BuildResult(
+            main=main,
             pdf=per_main_dir / f"{main}.pdf",
             log=log_path,
             blg=None if config.is_typst else per_main_dir / f"{main}.blg",
@@ -980,6 +981,8 @@ bibtex_tidy = {{ enabled = true, version = "{tidy_tool.KNOWN_GOOD_VERSION}" }}
 # Page-count limits: leave fields unset to get an informational report only.
 # Auto-detects the references and acknowledgments sections from the .aux file
 # (English titles; override refs_pattern / ack_pattern if needed).
+# With several targets these are the limits of the first one; another
+# target gets its own under [page_limits.targets.NAME], or none.
 # [page_limits]
 # total = 14            # max total pages (incl. references)
 # before_refs = 12      # content before references must fit in 12 pages

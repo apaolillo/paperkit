@@ -6,7 +6,7 @@
 import datetime as dt
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,13 @@ class PageLimitsConfig:
     # Regex patterns used to spot the section in the .aux TOC entries.
     refs_pattern: str = r"(?i)\b(references|bibliography)\b"
     ack_pattern: str = r"(?i)acknowledg"
+    # [page_limits.targets.NAME]: the rule of one target, by name. The keys
+    # of [page_limits] itself are the rule of the first target only.
+    targets: dict[str, "PageLimitsConfig"] = field(default_factory=dict)
+
+    @property
+    def has_limit(self) -> bool:
+        return any(v is not None for v in (self.total, self.before_refs, self.before_ack))
 
 
 @dataclass
@@ -173,6 +180,20 @@ class PaperkitConfig:
 
     def main_file(self, main: str) -> Path:
         return self.root / f"{main}{self.main_suffix}"
+
+    def limits_for(self, main: str | None) -> PageLimitsConfig:
+        """The page rule of one target.
+
+        Its own table when it has one; [page_limits] itself for the first
+        target; otherwise no limit, with the sections detected the same way
+        so the counts are still reported.
+        """
+        pl = self.page_limits
+        if main in pl.targets:
+            return pl.targets[main]
+        if main is None or main == self.main:
+            return pl
+        return replace(pl, total=None, before_refs=None, before_ack=None, targets={})
 
 
 ENGINES = ("pdflatex", "lualatex", "xelatex", "typst")
@@ -373,6 +394,63 @@ def find_config(start: Path | None = None) -> Path:
         d = parent
 
 
+_LIMIT_KEYS = ("total", "before_refs", "before_ack")
+_DETECTION_KEYS = ("ack_counts_as_content", "refs_pattern", "ack_pattern")
+
+
+def _read_limits(table: dict[str, Any], into: PageLimitsConfig, where: str) -> None:
+    for key in _LIMIT_KEYS:
+        if key in table:
+            value = table[key]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{where} {key}: expected a number of pages")
+            setattr(into, key, value)
+    for key in ("refs_pattern", "ack_pattern"):
+        if key in table:
+            if not isinstance(table[key], str):
+                raise ValueError(f"{where} {key}: expected a string")
+            setattr(into, key, table[key])
+    if "ack_counts_as_content" in table:
+        value = table["ack_counts_as_content"]
+        if not isinstance(value, bool):
+            raise ValueError(f"{where} ack_counts_as_content: expected true or false")
+        into.ack_counts_as_content = value
+
+
+def parse_page_limits(raw: Any, mains: list[str]) -> PageLimitsConfig:
+    """Read [page_limits] and its per-target tables.
+
+    A target's table carries its own limits and inherits only how the
+    sections are detected: a supplementary file's rule is rarely the
+    paper's rule plus something.
+    """
+    if not isinstance(raw, dict):
+        raise ValueError("[page_limits]: expected a table")
+    pl = PageLimitsConfig()
+    _read_limits(raw, pl, "[page_limits]")
+
+    targets = raw.get("targets", {})
+    if not isinstance(targets, dict):
+        raise ValueError("[page_limits] targets: expected one table per target")
+    for name, table in targets.items():
+        where = f"[page_limits.targets.{name}]"
+        if name not in mains:
+            raise ValueError(f"{where}: no such target (targets: {', '.join(mains)})")
+        if not isinstance(table, dict):
+            raise ValueError(f"{where}: expected a table")
+        unknown = sorted(set(table) - set(_LIMIT_KEYS) - set(_DETECTION_KEYS))
+        if unknown:
+            raise ValueError(f"{where}: unknown key(s) {', '.join(unknown)}")
+        own = PageLimitsConfig(
+            ack_counts_as_content=pl.ack_counts_as_content,
+            refs_pattern=pl.refs_pattern,
+            ack_pattern=pl.ack_pattern,
+        )
+        _read_limits(table, own, where)
+        pl.targets[name] = own
+    return pl
+
+
 def _with_profile_defaults(raw: dict[str, Any]) -> dict[str, Any]:
     """Lay the profile's defaults under the file's own tables.
 
@@ -518,17 +596,7 @@ def load_config(path: Path | None = None) -> PaperkitConfig:
     cfg.checks = checks
 
     # [page_limits]
-    pl_raw = raw.get("page_limits", {})
-    pl = PageLimitsConfig()
-    for key in ("total", "before_refs", "before_ack", "refs_pattern", "ack_pattern"):
-        if key in pl_raw:
-            setattr(pl, key, pl_raw[key])
-    if "ack_counts_as_content" in pl_raw:
-        value = pl_raw["ack_counts_as_content"]
-        if not isinstance(value, bool):
-            raise ValueError("[page_limits] ack_counts_as_content: expected true or false")
-        pl.ack_counts_as_content = value
-    cfg.page_limits = pl
+    cfg.page_limits = parse_page_limits(raw.get("page_limits", {}), cfg.mains)
 
     # [zip]
     zip_raw = raw.get("zip", {})

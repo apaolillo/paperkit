@@ -176,6 +176,11 @@ default the references and the acknowledgments are both exempt and the budget
 ends at whichever comes first; `ack_counts_as_content = true` makes the
 references the only exempt tail, and the report then says "acks counted".
 
+In a project with several targets the limits of `[page_limits]` are those of
+the first one. Another target is held to a limit only when it has a table of
+its own, `[page_limits.targets.NAME]`; without one its row shows the counts
+and `no limit`, and is never flagged.
+
 ## Turning a check off
 
 Every check is a key in `[checks]` (see

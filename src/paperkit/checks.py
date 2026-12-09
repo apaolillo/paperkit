@@ -477,7 +477,7 @@ def check_final_newline(config: PaperkitConfig) -> CheckResult:
 def check_pages(config: PaperkitConfig, build_result: BuildResult) -> CheckResult:
     """Report total pages + section start pages; flag if over the configured limits."""
     result = CheckResult(name="Pages/Limit", advisory=True)
-    limits = config.page_limits
+    limits = config.limits_for(build_result.main)
 
     stats = pages.gather(
         pdf_path=build_result.pdf,
@@ -533,6 +533,14 @@ def check_pages(config: PaperkitConfig, build_result: BuildResult) -> CheckResul
         parts.append("refs not detected")
     if limits.before_ack is not None and stats.before_ack is None:
         parts.append("ack not detected")
+
+    # A target the project's limits are not for: say so, or its bare counts
+    # read as a check that was forgotten.
+    if not limits.has_limit and build_result.main is not None:
+        if config.page_limits.has_limit:
+            parts.append(f"no limit ([page_limits] applies to {config.main})")
+        elif any(t.has_limit for t in config.page_limits.targets.values()):
+            parts.append("no limit for this target")
 
     summary = " \u2502 ".join(parts) if parts else "no data"
     if overages:

@@ -323,6 +323,31 @@ which is most ACM and USENIX calls, want `ack_counts_as_content = true`.
 The patterns only matter for a paper whose headings are in another language or
 worded unusually, for instance `refs_pattern = "(?i)\\b(references|literatur)\\b"`.
 
+### Several targets
+
+The limits above are those of the first target, the first name in `[project]
+main`: the paper. A supplementary file or a preprint built next to it has no
+limit, and its pages are counted and reported all the same. `targets` gives
+another target a rule of its own, in a table named after it:
+
+```toml
+[project]
+main = ["paper", "supplementary", "preprint"]
+
+[page_limits]                        # the paper
+before_refs = 12
+ack_counts_as_content = true
+
+[page_limits.targets.supplementary]  # only if the venue limits it
+total = 20
+```
+
+Here `preprint` has no limit. A target's table takes `total`, `before_refs`
+and `before_ack` and does not inherit them from `[page_limits]`. It does
+inherit `ack_counts_as_content` and the two patterns, and may set them. An
+unknown key or a name that is not a target is an error. The first target can
+have a table too, which then replaces the limits of `[page_limits]` for it.
+
 ## [zip]
 
 | Key | Type | Default | Meaning |

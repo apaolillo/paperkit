@@ -24,6 +24,8 @@ _RESET = "\033[0m"
 class BuildResult:
     """Result of a paper build."""
 
+    # The target's name; None for a result built by hand.
+    main: str | None = None
     pdf: Path | None = None
     log: Path | None = None
     blg: Path | None = None
@@ -168,7 +170,7 @@ def _build_typst(
 ) -> BuildResult:
     from paperkit.bibliography import write_citations
 
-    result = BuildResult(output_dir=output_dir)
+    result = BuildResult(main=main, output_dir=output_dir)
     print(f"  {_DIM}[1/1]{_RESET} typst compile ...")
     run_typst(config, main, output_dir, env)
     result.log = output_dir / f"{main}.log"
@@ -187,7 +189,7 @@ def build_paper(config: PaperkitConfig, main: str | None = None) -> BuildResult:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     tex_file = config.main_file(main)
-    result = BuildResult(output_dir=output_dir)
+    result = BuildResult(main=main, output_dir=output_dir)
 
     # One timestamp for the whole pipeline, so rebuilds are byte-identical.
     source_date = reproducible.resolve(config.source_date_epoch, root)

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In a project with several targets, `[page_limits]` now applies to the
+  first target only. It used to apply to every target, so a supplementary
+  file or a preprint was flagged against the paper's limit, and failed a
+  `--strict` build. Such a target now shows its page counts with `no limit`.
+  A project whose limited paper is not its first target must list it first,
+  or give it a table of its own (see Added). Projects with one target are
+  unaffected.
 - A build with no timestamp to pin itself to (`[build] source_date_epoch =
   "git"`, no git repository and no `SOURCE_DATE_EPOCH`) now reports a
   `Source date` warning instead of a dim line above the report, so
@@ -18,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `[page_limits.targets.NAME]` gives one target its own page limits, for a
+  venue that also limits the supplementary material. The table holds its
+  own `total`, `before_refs` and `before_ack`, and inherits how the sections
+  are detected.
 - `paperkit image` builds the project's Docker image and stops there, for a
   pipeline whose first job builds and pushes the image and whose second job
   runs in it. `-q` prints the image tag and nothing else on stdout, with
