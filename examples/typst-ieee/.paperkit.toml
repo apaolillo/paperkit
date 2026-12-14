@@ -37,7 +37,7 @@ final_newline = true
 font_embedding = true
 no_type3 = true
 unused_bib = true
-bibtex_tidy = { enabled = true, version = "1.14.0" }
+bibtex_tidy = { enabled = true, version = "1.16.1" }
 
 [page_limits]
 # IEEE calls usually cap the whole PDF, references included.

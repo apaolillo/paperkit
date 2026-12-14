@@ -215,6 +215,20 @@ class BibtexTidy(unittest.TestCase):
             (on_stdout, on_stderr), (self.version < (1, 15, 0), self.version >= (1, 15, 0))
         )
 
+    def test_a_number_with_a_leading_zero(self) -> None:
+        # 1.14 braced plain numbers and left one with a leading zero bare
+        # (`number = 04`); since 1.15 both are braced. Either is valid
+        # BibTeX. Stated because it is what makes a file that was tidy
+        # under the old pin untidy under the new one.
+        path = self.tmp / "numbers.bib"
+        path.write_text("@misc{a,\n  number = 04,\n  volume = 7,\n}\n")
+        run = bibtidy.run(BaseProfile().bibtex_tidy_args(sort=False), path)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        text = path.read_text()
+        self.assertIn("volume       = {7},", text)
+        wanted = "number       = 04," if self.version < (1, 15, 0) else "number       = {04},"
+        self.assertIn(wanted, text)
+
     # --------------------------------------------------------------- hazards
 
     def test_hazard_sorting_can_move_a_string_after_its_use(self) -> None:
@@ -251,7 +265,13 @@ class BibtexTidy(unittest.TestCase):
         self.assertIn("Successfully tidied 1 entries", run.stdout)
         text = path.read_text()
         self.assertEqual(text.count("\n@misc{") + text.startswith("@misc{"), 1)
-        self.assertIn("misc{intact", text)  # still there, as text inside a title
+        if self.version < (1, 15, 0):
+            # Still there, as text inside a title.
+            self.assertIn("misc{intact", text)
+        else:
+            # Gone altogether, and the title with it: the same loss, with
+            # less left to notice it by.
+            self.assertNotIn("intact", text)
 
     # --------------------------------------------------- through paperkit
 

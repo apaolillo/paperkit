@@ -183,7 +183,7 @@ font_embedding = true       # requires poppler-utils
 no_type3 = true             # warn on Type 3 (bitmap) fonts (part of font_embedding)
                             # full listing + Type 3 pages: out/<main>/fonts.txt
 overfull_boxes = true
-bibtex_tidy = { enabled = true, version = "1.14.0", sort = true }
+bibtex_tidy = { enabled = true, version = "1.16.1", sort = true }
 
 [page_limits]                    # optional; without it the pages are only reported
 total = 14                       # max pages, references included

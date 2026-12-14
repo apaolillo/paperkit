@@ -28,7 +28,7 @@ final_newline = true
 font_embedding = true
 no_type3 = true
 overfull_boxes = true
-bibtex_tidy = { enabled = true, version = "1.14.0" }
+bibtex_tidy = { enabled = true, version = "1.16.1" }
 
 [checks.unused_bib]
 # The check stays on, and one entry is excused by key: it is kept in the

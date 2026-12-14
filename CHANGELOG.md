@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The bibtex-tidy that a new project pins, and that a project without a
+  `[checks] bibtex_tidy.version` gets, is 1.16.1 (was 1.14.0). A project
+  that names its version, as every file written by `paperkit init` does,
+  keeps it. Tidied with the paperkit arguments, 56 real bibliographies come
+  out the same from both versions but for two details, which can make a
+  tidy file read as not tidy until `paperkit bibtidy` is run once: a number
+  with a leading zero is now braced (`number = {04}`), and with sorting a
+  comment block between entries may land elsewhere. 1.15.1 and 1.16.0 are
+  not qualified and should be avoided: they replace `@string` references by
+  braced text.
 - `paperkit init` pins the TeX Live snapshot of 2026-12-14, and the uv that
   builds a `[plots]` environment is 0.13.15 unless the project names
   another. A project with `[plots]` and no `uv` key rebuilds that layer of

@@ -98,22 +98,38 @@ a `@string` macro and a month, LaTeX escapes, a URL with an underscore, a
 title already double-braced, an entry on one line, an empty field, a comment.
 `bibtex_tidy/golden/` holds what the pinned version makes of it.
 
-What the suite found when it was written, at 1.14.0:
+What the suite found when it was written, at 1.14.0, and what became of it
+at the current pin:
 
 | Finding | Kind | paperkit's answer |
 |---|---|---|
-| Without a terminal on stdin the tool exits 0 and does nothing ([#489](https://github.com/FlamingTempura/bibtex-tidy/issues/489)); fixed in 1.16.0 | known defect | `paperkit.bibtidy` gives it a pseudo-terminal, and never takes a silent run for an answer |
+| Without a terminal on stdin the tool exits 0 and does nothing ([#489](https://github.com/FlamingTempura/bibtex-tidy/issues/489)); fixed in 1.16.0 | known defect | `paperkit.bibtidy` gives it a pseudo-terminal, and never takes a silent run for an answer. Not needed at the current pin, and kept: a project may pin an older version |
 | An entry that is never closed: exit 1, file untouched | behaviour | the check reports the tool's error |
-| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer | hazard | BibTeX reads the file first and refuses it; where there is no BibTeX, the count of entry keys before and after restores the file |
+| A value whose brace is never closed can swallow the next entry: exit 0, one entry fewer. At 1.14.0 the lost entry stays as text inside a title; since 1.15 it is gone altogether | hazard | BibTeX reads the file first and refuses it; where there is no BibTeX, the count of entry keys before and after restores the file |
 | Sorting by key can move a `@string` definition after an entry that uses it; BibTeX then drops the value | hazard | paperkit compares the file before and after, restores it, and says to tidy without sorting; the check reports a file already in that state |
 
 And about the versions after the pin:
 
 | Version | Status | Why |
 |---|---|---|
-| 1.14.0 | qualified, pinned | |
+| 1.14.0 | qualified, the pin until paperkit 0.2.0 | |
 | 1.15.1 | not qualified | `--curly` braces `@string` references (`booktitle = venue` becomes `{venue}`), replacing every abbreviated venue by the abbreviation's name |
 | 1.16.0 | not qualified | the same; it does fix #489 |
+| 1.16.1 | qualified, pinned | fixes the `@string` references; the golden files are unchanged from 1.14.0 |
 
-Both later versions also moved the duplicate reports from stdout to stderr,
-which paperkit now reads from either.
+What 1.16.1 does differently from 1.14.0, apart from the defect it fixes,
+found by tidying 56 real bibliographies (1736 entries) with both, sorted
+and unsorted: 105 of 112 results are byte-identical, and the seven others
+differ in three ways, none of them a loss.
+
+- A number with a leading zero is braced (`number = 04` becomes `{04}`),
+  as plain numbers already were. Stated in the suite.
+- When sorting, a comment block between entries lands in another place: it
+  now stays with its neighbours as text and is not attached to the entry
+  that followed it.
+- Duplicates are reported on stderr (since 1.15), and a pair may be named
+  in the other order. paperkit reads both streams.
+
+The first two make a file that was tidy under 1.14.0 untidy under 1.16.1,
+hence the line under Changed in the CHANGELOG for the release that moved
+the pin.

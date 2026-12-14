@@ -46,7 +46,7 @@ final_newline = true
 font_embedding = true
 no_type3 = true
 unused_bib = true         # from `typst query`, the build's own list of citations
-bibtex_tidy = { enabled = true, version = "1.14.0" }
+bibtex_tidy = { enabled = true, version = "1.16.1" }
 # overfull_boxes is a LaTeX notion; Typst has none, and the check says so.
 
 [page_limits]

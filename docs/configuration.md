@@ -292,7 +292,7 @@ machine use the same one.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `enabled` | bool | `true` | Run the check |
-| `version` | string | `"1.14.0"` | bibtex-tidy version installed in the image |
+| `version` | string | `"1.16.1"` | bibtex-tidy version installed in the image |
 | `sort` | bool | `true` | Sort entries by key and fields within entries |
 
 `sort` is the default for `paperkit bibtidy` as well, so the command and the
@@ -470,7 +470,7 @@ collections = ["latexextra", "fontsrecommended", "fontsextra", "publishers"]
 
 [checks]
 non_ascii = true
-bibtex_tidy = { enabled = true, version = "1.14.0", sort = true }
+bibtex_tidy = { enabled = true, version = "1.16.1", sort = true }
 
 [checks.unused_bib]
 ignore = ["staged_for_the_journal_version"]

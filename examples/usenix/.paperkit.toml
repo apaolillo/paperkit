@@ -37,7 +37,7 @@ unused_bib = true
 # The bibliography stays in the order it was written. bibtex-tidy still
 # holds it to one formatting (braces, alignment, trailing commas) but does
 # not reorder entries or fields; `paperkit bibtidy` follows the same setting.
-bibtex_tidy = { enabled = true, version = "1.14.0", sort = false }
+bibtex_tidy = { enabled = true, version = "1.16.1", sort = false }
 # Regenerate the [plots] figures on every build and compare them with the
 # committed ones. Off by default, since it adds the scripts' run time; on
 # here because one small plot costs a second.

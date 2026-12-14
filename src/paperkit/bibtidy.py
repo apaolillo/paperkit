@@ -35,7 +35,7 @@ TOOL = "bibtex-tidy"
 # The release paperkit installs by default and writes into a new project:
 # the newest one that passes qualification/bibtex_tidy. Not simply the
 # newest: see the version table in qualification/README.md before moving it.
-KNOWN_GOOD_VERSION = "1.14.0"
+KNOWN_GOOD_VERSION = "1.16.1"
 DUPLICATE_MARK = "DUPLICATE_ENTRY:"
 
 
