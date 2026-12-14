@@ -303,13 +303,11 @@ def _build_host(
         results_by_main: dict[str, tuple[str, BuildResult, list[CheckResult]]] = {}
         with ProcessPoolExecutor(max_workers=effective_jobs) as ex:
             futs = {ex.submit(_run_one, config, m): m for m in targets}
-            completed = 0
-            for fut in as_completed(futs):
+            for completed, fut in enumerate(as_completed(futs), start=1):
                 payload = fut.result()
                 main = payload["main"]
                 result = payload["result"]
                 checks = payload["checks"]
-                completed += 1
                 _emit_progress(completed, n, main, result.success, payload["captured"])
                 results_by_main[main] = (main, result, checks)
         # Reorder by target order for the summary table.

@@ -39,8 +39,8 @@ paperkit = "paperkit.cli:main"
 # Development tools, installed by `uv sync` (not part of the published metadata).
 [dependency-groups]
 dev = [
-    "ruff<=0.13.0",
-    "mypy<=1.18.1",
+    "ruff<=0.17.7",
+    "mypy<=2.4.1",
     "types-click<=7.1.8",
     "pytest>=8",
 ]
