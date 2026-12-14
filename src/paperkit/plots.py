@@ -38,10 +38,10 @@ if TYPE_CHECKING:
 
 # The uv release verified for this paperkit: it installs the declared CPython
 # and the packages in the image. Bump per release, with both checksums.
-KNOWN_GOOD_UV = "0.11.19"
+KNOWN_GOOD_UV = "0.13.15"
 KNOWN_GOOD_UV_SHA256 = {
-    "x86_64": "7035608168e106375b36d0c818d537a889c51a8625fe7f8f7cad5e62b947c368",
-    "aarch64": "83b13ab184a45b7d9a3b0e4b10eaebd50ad41e66cb16dcce8e60aa7be13ae399",
+    "x86_64": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+    "aarch64": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767",
 }
 UV_RELEASES = "https://github.com/astral-sh/uv/releases/download"
 

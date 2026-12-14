@@ -32,10 +32,10 @@ LIVE_REPOSITORY = "https://mirror.ctan.org/systems/texlive/tlnet"
 # tested against, so a new project is reproducible without a network lookup
 # at init time. Bumped per release; `paperkit texlive-update` moves a project
 # to a newer one.
-KNOWN_GOOD_SNAPSHOT = "2026-10-25"
+KNOWN_GOOD_SNAPSHOT = "2026-12-14"
 KNOWN_GOOD_TLPDB_SHA512 = (
-    "da7154dcba9e415aacd31e2cd6f4a75764b8c788a5c0a125109429f1ed556a3f"
-    "cb8546216e1bab316594cc85f1618b0af70a7ab86d1fab2af7a5e0e211eb9f39"
+    "b285daa3e3446cc2eebfc8de802b55027404176ac2612e369893df7c717fab22"
+    "c54973ea6313e97a211e590af1ebb0c5a2518628505c0824d114ed562f1d33c3"
 )
 # Enough for a typical paper: the classes publishers use, their fonts, and
 # the usual maths, graphics and bibliography packages.

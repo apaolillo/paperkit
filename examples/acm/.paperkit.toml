@@ -54,8 +54,8 @@ extra_packages = []
 # values to the newest snapshot; `paperkit init` writes the one verified for
 # the installed paperkit.
 source = "upstream"
-snapshot = "2026-10-25"
-tlpdb_sha512 = "da7154dcba9e415aacd31e2cd6f4a75764b8c788a5c0a125109429f1ed556a3fcb8546216e1bab316594cc85f1618b0af70a7ab86d1fab2af7a5e0e211eb9f39"
+snapshot = "2026-12-14"
+tlpdb_sha512 = "b285daa3e3446cc2eebfc8de802b55027404176ac2612e369893df7c717fab22c54973ea6313e97a211e590af1ebb0c5a2518628505c0824d114ed562f1d33c3"
 # scheme-small plus the collections a paper needs. acmart is in publishers,
 # its fonts in fontsextra, booktabs in latexextra, TikZ in pictures.
 scheme = "small"

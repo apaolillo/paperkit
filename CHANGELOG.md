@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `paperkit init` pins the TeX Live snapshot of 2026-12-14, and the uv that
+  builds a `[plots]` environment is 0.13.15 unless the project names
+  another. A project with `[plots]` and no `uv` key rebuilds that layer of
+  its image once; its figures do not change, since the interpreter and the
+  packages are the project's own pins.
 - In a project with several targets, `[page_limits]` now applies to the
   first target only. It used to apply to every target, so a supplementary
   file or a preprint was flagged against the paper's limit, and failed a

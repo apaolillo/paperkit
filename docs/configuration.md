@@ -463,8 +463,8 @@ image_name = "mypaper-builder"
 
 [texlive]
 source = "upstream"
-snapshot = "2026-10-25"
-tlpdb_sha512 = "da7154dc..."
+snapshot = "2026-12-14"
+tlpdb_sha512 = "b285daa3..."
 scheme = "small"
 collections = ["latexextra", "fontsrecommended", "fontsextra", "publishers"]
 
