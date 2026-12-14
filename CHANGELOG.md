@@ -67,6 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The last line of a build or check of several targets no longer says "All
+  N project(s) clean", in green, when targets built with a check in the
+  error state and none had a warning. It also said "see warnings" when
+  errors sat next to warnings, or when only the bibliography or the plots
+  had an error. It now says "N project(s) built, with errors", in red, and
+  is derived from the same result as the exit status, which was already 1.
 - `paperkit bibtidy` no longer hands a malformed bibliography to the
   formatter. bibtex-tidy rewrites some malformed files with an entry missing
   and reports success, so BibTeX now reads the file first: on a syntax error

@@ -268,7 +268,9 @@ def print_multi_summary(
         f"{counts[CheckStatus.ERROR]} fail",
     ]
     breakdown = ", ".join(parts)
-    shared_worst = _worst_status(shared)
+    # The same question exit_code() asks of the same results, so the last
+    # line and the exit status cannot disagree.
+    overall = _worst_status([cr for _, _, crs in runs for cr in crs] + shared)
     for label, block in (("bibliography", bib_results), ("plots", plot_results)):
         worst = _worst_status(block)
         if worst != CheckStatus.CLEAN:
@@ -279,7 +281,15 @@ def print_multi_summary(
             _BOLD,
             _RED,
         )
-    elif counts[CheckStatus.WARNING] or shared_worst != CheckStatus.CLEAN:
+    elif overall == CheckStatus.ERROR:
+        # Every PDF exists, so this is not a failed build; and it must never
+        # read as "clean" or as warnings, since the exit status is 1.
+        verdict = _styled(
+            f"  \U0001f4a5 {n} project(s) built, with errors  ({breakdown})",
+            _BOLD,
+            _RED,
+        )
+    elif overall == CheckStatus.WARNING:
         verdict = _styled(
             f"  \u26a0\ufe0f  {n} project(s) built, see warnings  ({breakdown})",
             _BOLD,
