@@ -1,7 +1,8 @@
 # Roadmap
 
-Typst support shipped with 0.2.0, as did the examples. What remains on the
-horizon, roughly in the order it would pay off:
+Typst support and the examples shipped with 0.2.0; reproducible figures,
+`paperkit image` for CI and page limits per target and per stage with 0.3.0.
+What remains on the horizon, roughly in the order it would pay off:
 
 - **A shared TeX Live image per pin.** Every project that pins the same
   `[texlive]` snapshot installs the same TeX Live into an image of its own,
