@@ -18,10 +18,14 @@ boxes, unused bibliography entries. It builds LaTeX and Typst papers.
 - **Pinned TeX Live**: optionally install TeX Live from a dated snapshot, so
   every image rebuild gets the same package set.
 - **Page limits**: report total pages and pages before references and
-  acknowledgments, and flag a paper over its configured limits.
+  acknowledgments, and flag a paper over its configured limits. With several
+  targets the limit is the paper's, not its supplementary material's, and a
+  camera-ready limit can sit next to the submission's.
 - **Pre-submission checks**: LaTeX and bibliography log errors, overfull
   boxes, font embedding and Type 3 fonts, non-ASCII characters, trailing
   whitespace, final newlines, unused bibliography entries, bibtex-tidy.
+  The bibliography is only reformatted after BibTeX has read it without a
+  syntax error, and is restored if an entry would be lost.
 - **Several targets per project**: build a paper and its companion documents
   in parallel, or just one of them; bibliography checks look at every target
   sharing a bib file.
@@ -31,6 +35,9 @@ boxes, unused bibliography entries. It builds LaTeX and Typst papers.
 - **Reproducible figures**: declare the interpreter, the pinned packages and
   the plot scripts, and `paperkit plot` regenerates every figure to the same
   bytes on every machine; `--check` compares with the committed ones.
+- **Made for CI**: `--strict` turns every warning into a failing exit
+  status, `paperkit image` builds the image in one job for the next job to
+  run in, and `-v` prints every command as a line you can paste.
 - **Profiles**: a venue's rules as defaults, for ACM, IEEE, LNCS and USENIX
   papers and their Typst siblings.
 
@@ -120,6 +127,12 @@ paperkit check
 
 # Tidy the bibliography (add --no-sort to keep the entry order)
 paperkit bibtidy
+
+# Regenerate the figures declared under [plots]
+paperkit plot
+
+# Open a shell in the container, to try something by hand
+paperkit shell
 
 # Create submission archive
 paperkit zip
@@ -221,7 +234,8 @@ checks use. The full LaTeX log stays in `out/<main>/<main>.log`.
 `build` and `check` exit 1 when the report says the build has errors, or when
 a target produced no PDF, and 0 on warnings. `--strict` also fails on
 warnings, skipped checks and page-limit overruns, which is what a paper
-repository's own CI usually wants;
+repository's own CI usually wants. `--stage NAME` applies the page limits of
+a `[page_limits.stages.NAME]` table for that run;
 [docs/ci.md](https://github.com/apaolillo/paperkit/blob/main/docs/ci.md)
 shows a pipeline in one job and one in two stages, the image built by
 `paperkit image` and the paper built inside it.
@@ -243,7 +257,11 @@ narrow one instead of switching it off: the
 | Trailing whitespace | Detect lines with trailing spaces |
 | Final newline | Ensure each file ends with exactly one `\n` |
 | Unused bib entries | Find bib entries no target cites, once per bib file (see below) |
-| BibTeX tidy | Check bibliography formatting with bibtex-tidy (the same arguments `paperkit bibtidy` would apply) |
+| BibTeX tidy | Check bibliography formatting with bibtex-tidy (the same arguments `paperkit bibtidy` would apply), report duplicates and a file BibTeX cannot parse |
+| Pages/Limit | Count the pages, and compare them with `[page_limits]` (see below) |
+| Plots | With `[checks] plots = true`: regenerate the `[plots]` figures and compare them with the committed ones |
+| Source date | Shown only when a build has no timestamp to pin itself to, so its PDF is not reproducible |
+| Typst, Typst packages | For Typst projects: the compiler's diagnostics, and Universe packages the build fetched that `[typst] packages` does not declare |
 
 **Unused bib entries across targets.** With several mains sharing a bib file,
 an entry is unused only if no target using that file cites it. paperkit reads
@@ -364,7 +382,16 @@ the [configuration reference](https://github.com/apaolillo/paperkit/blob/main/do
 
 The Docker image includes all engines and tools regardless of the current config, so switching between pdflatex/lualatex or bibtex/biber requires no rebuild.
 
-Pre-installed: TeX Live (all major collections + luatex + xetex), biber, pygments, poppler-utils, npm, bibtex-tidy.
+Pre-installed: TeX Live (all major collections + luatex + xetex), biber, pygments, poppler-utils, pandoc, npm, bibtex-tidy.
+A Typst project gets a much smaller image, without TeX Live, around the
+pinned Typst release. A project with `[plots]` gets one more layer: uv, the
+declared CPython and the pinned packages.
+
+The paperkit inside the image is the one installed on the host: the same
+release from PyPI, or a copy of the installed code when it comes from a git
+URL or a checkout. `[docker] platform` builds and runs the image for another
+architecture (`linux/amd64`, `linux/arm64`). `paperkit image --dockerfile`
+prints what the image is made of.
 
 ### Reproducible builds
 
