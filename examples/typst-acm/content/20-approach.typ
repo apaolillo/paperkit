@@ -5,6 +5,7 @@ the acknowledgments are inside the budget. The `typst-acm` profile sets
 `ack_counts_as_content` as its LaTeX sibling does, and the configuration
 writes it out next to the call's number. The headings paperkit measures
 against come from `typst query`, the same source as the citations.
+@tab:fonts lists the fonts the template asks for.
 
 #figure(
   table(
@@ -16,4 +17,4 @@ against come from `typst query`, the same source as the citations.
     [Inconsolata], [`fonts/`, with the paper],
   ),
   caption: [The fonts of this paper and where the build finds them.],
-)
+) <tab:fonts>

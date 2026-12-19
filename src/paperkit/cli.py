@@ -873,6 +873,7 @@ non_ascii = true
 trailing_whitespace = true
 final_newline = true
 unused_bib = true
+unreferenced_floats = true
 font_embedding = true
 no_type3 = true
 bibtex_tidy = {{ enabled = true, version = "{tidy_tool.KNOWN_GOOD_VERSION}" }}
@@ -989,6 +990,7 @@ non_ascii = true
 trailing_whitespace = true
 final_newline = true
 unused_bib = true
+unreferenced_floats = true
 font_embedding = true
 no_type3 = true
 overfull_boxes = true

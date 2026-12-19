@@ -179,6 +179,7 @@ non_ascii = true
 trailing_whitespace = true
 final_newline = true
 unused_bib = true
+unreferenced_floats = true  # floats the text never refers to
 font_embedding = true       # requires poppler-utils
 no_type3 = true             # warn on Type 3 (bitmap) fonts (part of font_embedding)
                             # full listing + Type 3 pages: out/<main>/fonts.txt
@@ -257,6 +258,7 @@ narrow one instead of switching it off: the
 | Trailing whitespace | Detect lines with trailing spaces |
 | Final newline | Ensure each file ends with exactly one `\n` |
 | Unused bib entries | Find bib entries no target cites, once per bib file (see below) |
+| Floats | Find figures, tables, listings and algorithms the text never refers to, or that have no label ([how](docs/checks.md#floats)) |
 | BibTeX tidy | Check bibliography formatting with bibtex-tidy (the same arguments `paperkit bibtidy` would apply), report duplicates and a file BibTeX cannot parse |
 | Pages/Limit | Count the pages, and compare them with `[page_limits]` (see below) |
 | Plots | With `[checks] plots = true`: regenerate the `[plots]` figures and compare them with the committed ones |

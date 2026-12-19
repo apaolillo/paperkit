@@ -169,7 +169,15 @@ def query_citations(config: PaperkitConfig, main: str) -> dict[str, Any] | None:
     if refs.returncode == 0:
         citations |= {k.strip("<>") for k in json.loads(refs.stdout or "[]")}
     cite_all = any(json.loads(full.stdout or "[]")) if full.returncode == 0 else False
-    return {"citations": sorted(citations), "cite_all": cite_all}
+    data: dict[str, Any] = {"citations": sorted(citations), "cite_all": cite_all}
+    # The captioned figures, for the unreferenced-floats check: the refs
+    # above are what points at them.
+    figures = subprocess.run([*base, "figure"], capture_output=True, text=True)
+    if figures.returncode == 0:
+        from paperkit.floats import typst_figures
+
+        data["figures"] = typst_figures(json.loads(figures.stdout or "[]"))
+    return data
 
 
 def write_citations(config: PaperkitConfig, main: str, output_dir: Path) -> Path | None:

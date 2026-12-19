@@ -5,6 +5,27 @@ All notable changes to paperkit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A "Floats" check: a figure, table, listing or algorithm that the text of
+  its target never refers to is a warning, and so is a captioned float
+  with no label. The floats are read from the build (the `.aux`, or
+  `typst query`), the references from the sources the target inputs; any
+  command taking the label counts, a range such as `\ref{fig:a}
+  to~\ref{fig:d}` covers the floats inside it, and a float is referenced
+  when one of its sub-floats is. `[checks] unreferenced_floats` switches it
+  off, or as a table takes `ignore` (labels) and `unlabelled`.
+
+### Changed
+
+- The "Floats" check is on by default, so a project that builds with
+  `--strict` can fail after upgrading until its unreferenced floats are
+  referenced, removed or listed in `[checks.unreferenced_floats] ignore`.
+  A project of slides, where captioned figures are rarely referred to, may
+  prefer `unreferenced_floats = false`.
+
 ## [0.3.0] - 2026-12-14
 
 ### Changed

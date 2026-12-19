@@ -57,6 +57,7 @@ reports what the inner run found.
 | Trailing whitespace | Lines ending in spaces | - | `[checks] trailing_whitespace` |
 | Final newline | Files not ending in exactly one newline | - | `[checks] final_newline` |
 | Unused bib entries | Entries no target cites | - | `[checks] unused_bib` |
+| Floats | Figures, tables, listings and algorithms the text never refers to, or that have no label | - | `[checks] unreferenced_floats` |
 | BibTeX tidy | A bibliography bibtex-tidy would reformat, and duplicate entries | `bibtex-tidy` | `[checks] bibtex_tidy` |
 | Pages/Limit | A paper over its page budget | `pdfinfo`, `pdftotext` | `[page_limits]` |
 | Typst | Errors and warnings typst printed, font substitutions included | - | Typst projects, always on |
@@ -128,6 +129,57 @@ en dash behaves differently across engines and encodings; the check prints the
 file, the line number and the line, so the fix is mechanical. Use the LaTeX
 spellings instead: `--`, `---`, `\'{e}`.
 
+### Floats
+
+A figure, table, listing or algorithm that no sentence points at is usually
+a leftover from an earlier draft, and venues ask that every float be
+referenced. The check reports, per target:
+
+- a float whose label is never used: `Figure 4 (page 6) is never referenced:
+  fig:setup`;
+- a captioned float with no label, which nothing can refer to.
+
+The floats come from the build, not from the sources: every `\caption`
+writes an entry for the list of figures (or tables, listings, algorithms) to
+the `.aux`, whether or not the list is printed, and the labels are there
+with the number they resolved to. So a float in a file that is no longer
+input does not exist for the check, and any float environment a class or
+package defines is covered. A `\label` placed before its `\caption` takes
+the number of the section instead, and the float is then reported as having
+no label, which is the bug.
+
+References leave no trace in the `.aux`, so that half is read from the
+sources: the main file with everything it inputs, comments removed. A label
+is used when its key appears as an argument of any command other than its
+own `\label`, so `\ref`, `\cref{a,b}`, `\autoref`, `\hyperref[key]` and a
+project's own `\figref` all count, with nothing to configure. Two more
+rules keep the result honest:
+
+- A range covers what lies inside it: after `Figures~\ref{fig:a}
+  to~\ref{fig:d}`, `\ref{fig:a}--\ref{fig:d}` or `\crefrange{fig:a}{fig:d}`,
+  the figures between the two are referenced.
+- A float with sub-floats is referenced when one of its parts is, and the
+  parts are not reported on their own.
+
+A label whose key is assembled by a macro (`\label{fig:#1}`) appears nowhere
+in the sources as a whole, so the check cannot search for it: such a float
+is listed as "not checked" and never as unreferenced.
+
+For Typst both halves come from `typst query`, recorded at build time: the
+figures with a caption and a number, and the references. A figure without a
+caption is Typst's way of placing an image and is left alone.
+
+The check is per target: a figure of the paper that only the supplementary
+material refers to is unreferenced in the paper. Slides are where it does
+not fit, a captioned figure on a slide is rarely referred to; switch it off
+for such a project, or name the exceptions:
+
+```toml
+[checks.unreferenced_floats]   # or simply: unreferenced_floats = true | false
+ignore = ["fig:teaser"]        # labels never reported
+unlabelled = false             # do not report floats without a label
+```
+
 ### Unused bib entries
 
 An entry is unused when no target that uses its bib file cites it. paperkit
@@ -195,6 +247,7 @@ Every check is a key in `[checks]` (see
 non_ascii = false          # a paper with names that need accents in the source
 no_type3 = false           # keep the embedding check, accept bitmap fonts
 unused_bib = false         # or: [checks.unused_bib] ignore = ["key"]
+unreferenced_floats = false  # or: [checks.unreferenced_floats] ignore = ["fig:x"]
 ```
 
 Prefer narrowing a check to switching it off: `ignore` for a single bib entry

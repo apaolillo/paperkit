@@ -815,6 +815,13 @@ def run_all_checks(
     if config.checks.final_newline:
         results.append(check_final_newline(config))
 
+    if config.checks.unreferenced_floats.enabled and build_result.main is not None:
+        from paperkit.floats import check_floats
+
+        results.append(
+            check_floats(config, build_result.main, build_result.aux, build_result.cites)
+        )
+
     results += bib_results or []
 
     results.append(check_pages(config, build_result))

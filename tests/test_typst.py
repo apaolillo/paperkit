@@ -298,7 +298,11 @@ def test_citations_are_queried_from_typst(tmp_path: Path, monkeypatch: pytest.Mo
     out.mkdir(parents=True)
     cites = bibliography.write_citations(cfg, "paper", out)
     assert cites == out / "paper.cites"
-    assert json.loads(cites.read_text()) == {"citations": ["a", "fig:sun"], "cite_all": False}
+    assert json.loads(cites.read_text()) == {
+        "citations": ["a", "fig:sun"],
+        "cite_all": False,
+        "figures": [],
+    }
     assert calls[0][:3] == ["typst", "query", "--root"]
     usage = bibliography.usage_from_dir(cfg, "paper", out, "this run")
     assert usage is not None

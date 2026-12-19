@@ -276,6 +276,7 @@ machine use the same one.
 | `no_type3` | bool | `true` | Also warn about Type 3 (bitmap) fonts |
 | `overfull_boxes` | bool | `true` | Count overfull and underfull boxes |
 | `unused_bib` | bool or table | `true` | Report bibliography entries nothing cites |
+| `unreferenced_floats` | bool or table | `true` | Report figures, tables, listings and algorithms the text never refers to |
 | `bibtex_tidy` | table | see below | Check the bibliography's formatting |
 | `plots` | bool | `false` | Regenerate the `[plots]` figures and compare them with the committed ones |
 
@@ -286,6 +287,14 @@ machine use the same one.
 | `enabled` | bool | `true` | Run the check |
 | `ignore` | list | `[]` | Keys never reported, such as an entry staged for later |
 | `draft_pass` | bool | `true` | Resolve targets outside this run with one draft LaTeX pass |
+
+`[checks.unreferenced_floats]`:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | bool | `true` | Run the check |
+| `ignore` | list | `[]` | Labels of floats never reported |
+| `unlabelled` | bool | `true` | Also report captioned floats that have no label |
 
 `[checks.bibtex_tidy]`:
 

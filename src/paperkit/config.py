@@ -37,11 +37,22 @@ class UnusedBibConfig:
 
 
 @dataclass
+class UnreferencedFloatsConfig:
+    enabled: bool = True
+    # Labels of floats never reported (e.g. a figure placed for a later draft).
+    ignore: list[str] = field(default_factory=list)
+    # Also report captioned floats that carry no label at all.
+    unlabelled: bool = True
+
+
+@dataclass
 class ChecksConfig:
     non_ascii: bool = True
     trailing_whitespace: bool = True
     final_newline: bool = True
     unused_bib: UnusedBibConfig = field(default_factory=UnusedBibConfig)
+    # Figures, tables, listings and algorithms the text never refers to.
+    unreferenced_floats: UnreferencedFloatsConfig = field(default_factory=UnreferencedFloatsConfig)
     font_embedding: bool = True
     # Part of the font_embedding check: warn on Type 3 (bitmap) fonts.
     no_type3: bool = True
@@ -384,6 +395,27 @@ def parse_unused_bib(raw: object) -> UnusedBibConfig:
     return ub
 
 
+def parse_unreferenced_floats(raw: object) -> UnreferencedFloatsConfig:
+    """`unreferenced_floats = true|false`, or a `[checks.unreferenced_floats]` table."""
+    uf = UnreferencedFloatsConfig()
+    if isinstance(raw, bool):
+        uf.enabled = raw
+        return uf
+    if not isinstance(raw, dict):
+        raise ValueError("[checks] unreferenced_floats: expected true, false or a table")
+    unknown = sorted(set(raw) - set(UnreferencedFloatsConfig.__dataclass_fields__))
+    if unknown:
+        raise ValueError(f"[checks.unreferenced_floats] unknown key(s): {', '.join(unknown)}")
+    for key in ("enabled", "unlabelled"):
+        if key in raw:
+            if not isinstance(raw[key], bool):
+                raise ValueError(f"[checks.unreferenced_floats] {key}: expected true or false")
+            setattr(uf, key, raw[key])
+    if "ignore" in raw:
+        uf.ignore = _str_list("checks.unreferenced_floats", "ignore", raw["ignore"])
+    return uf
+
+
 def find_config(start: Path | None = None) -> Path:
     """Walk up from *start* to find .paperkit.toml."""
     d = (start or Path.cwd()).resolve()
@@ -638,6 +670,9 @@ def load_config(path: Path | None = None, stage: str | None = None) -> PaperkitC
         if key in checks_raw:
             setattr(checks, key, checks_raw[key])
     checks.unused_bib = parse_unused_bib(checks_raw.get("unused_bib", True))
+    checks.unreferenced_floats = parse_unreferenced_floats(
+        checks_raw.get("unreferenced_floats", True)
+    )
     bt = checks_raw.get("bibtex_tidy", {})
     if isinstance(bt, dict):
         if "enabled" in bt:
