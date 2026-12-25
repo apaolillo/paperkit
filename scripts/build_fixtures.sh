@@ -60,6 +60,37 @@ expect() {
     expect_in "${papers_dir}" "$@"
 }
 
+# as_another_user <fixture paper>
+# Build the paper in its image as a user id the image has no entry for, and
+# that is not the 1000 of the base image's own user. paperkit starts its
+# containers with the id of whoever runs it, so on a machine where that is
+# 1000 the builds above cannot tell whether the image depends on it. The
+# paper is mounted read-only and built on a copy inside the container, so no
+# file of a foreign owner lands in the checkout.
+as_another_user() {
+    paper=$1
+    other="12345:12345"
+    printf '%-36s' "papers/${paper} as uid ${other%%:*}"
+    set +e
+    image=$(cd "${papers_dir}/${paper}" && "${paperkit_bin}" image -q 2>"${papers_dir}/${paper}/build.out")
+    got=$?
+    if [ "${got}" -eq 0 ]; then
+        docker run --rm --user="${other}" --env=SOURCE_DATE_EPOCH=1767225600 \
+            --volume="${papers_dir}/${paper}:/fixture:ro" "${image}" \
+            sh -c 'cp -r /fixture /tmp/paper && cd /tmp/paper && rm -rf out && paperkit build --no-docker --strict' \
+            >"${papers_dir}/${paper}/build.out" 2>&1
+        got=$?
+    fi
+    set -e
+    if [ "${got}" -eq 0 ]; then
+        echo "exit 0, as expected"
+    else
+        echo "exit ${got}, expected 0"
+        sed 's/\x1b\[[0-9;]*m//g' "${papers_dir}/${paper}/build.out" | tail -20
+        failures=$((failures + 1))
+    fi
+}
+
 # Clean papers build and pass their checks. Inside the image every tool is
 # present, so there they must pass with nothing to report at all.
 expect minimal 0
@@ -71,6 +102,12 @@ if [ -z "${where}" ]; then
     expect acmart 0 --strict
     expect ieee 0 --strict
     expect lncs 0 --strict
+fi
+# LuaLaTeX, whose font loader writes a cache under the home directory.
+expect lualatex 0
+if [ -z "${where}" ]; then
+    expect lualatex 0 --strict
+    as_another_user lualatex
 fi
 # This one trips every warning-level check and goes over its page limit, which
 # is not an error by itself, but is one under --strict.

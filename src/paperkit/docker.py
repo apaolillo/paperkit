@@ -28,6 +28,13 @@ _FAILURE_LINE_WIDTH = 200
 
 CONTAINER_WORKDIR = Path("/paper")
 CONTAINER_PAPERKIT = Path("/opt/paperkit")
+# The home directory of whoever runs in the container. The container runs
+# with the host's user id, so the output files are the user's own, and that
+# id has no entry in the image: Docker then sets HOME=/, which only root can
+# write. Tools that keep a cache under the home directory fail there
+# (luaotfload: "no writeable cache path") unless the id happens to be the
+# 1000 of the base image's own user.
+CONTAINER_HOME = Path("/home/paperkit")
 
 # Distro TeX packages (for [texlive] source = "distro"), always installed
 # together so that switching engine (pdflatex <-> lualatex) or bibliography
@@ -437,6 +444,13 @@ def make_builder(config: PaperkitConfig) -> UbuntuDockerBuilder:
             f" > {CONTAINER_PAPERKIT}/pyproject.toml"
             f" && pip install --break-system-packages {CONTAINER_PAPERKIT}"
         )
+    builder.space()
+
+    # Last, after every RUN: those run as root, and a directory root creates
+    # under the home (a cache, a config) would not be writable by the user.
+    builder.desc("A home directory any user id can write, the same on every host")
+    builder.run(f"mkdir -p {CONTAINER_HOME} && chmod 1777 {CONTAINER_HOME}")
+    builder.env("HOME", str(CONTAINER_HOME))
     builder.space()
 
     builder.desc("Set working directory")

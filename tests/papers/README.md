@@ -10,6 +10,7 @@ and the checks reading a real PDF.
 | `acmart` | A realistic venue class with a bibliography and a citation, under the `acm` profile. Everything clean. |
 | `ieee` | The same for IEEEtran, under the `ieee` profile. Everything clean. |
 | `lncs` | The same for Springer's llncs, under the `lncs` profile. Everything clean. |
+| `lualatex` | The smallest LuaLaTeX build. Its font loader needs a home directory it can write, so the script also builds it in the image as a user id the image does not know. Everything clean. |
 | `warnings` | Trips every warning-level check and goes over its page limit, without a single error. |
 | `typst-minimal` | A plain Typst document with a bibliography. Clean. |
 | `typst-ieee` | Typst Universe's IEEE template (`charged-ieee`), under `typst-ieee`. Clean. |

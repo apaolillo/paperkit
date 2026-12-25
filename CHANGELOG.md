@@ -26,6 +26,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A project of slides, where captioned figures are rarely referred to, may
   prefer `unreferenced_floats = false`.
 
+### Fixed
+
+- A LuaLaTeX build failed with luaotfload's "no writeable cache path" on
+  any host whose user id is not 1000. The container runs with the host's
+  user id, which the image does not know, so its home directory was `/`,
+  and only the id of the base image's own user had one it could write. The
+  image now ends with a home directory that any user id can write
+  (`/home/paperkit`), the same on every host. Images are rebuilt by the
+  next build.
+
 ## [0.3.0] - 2026-12-14
 
 ### Changed

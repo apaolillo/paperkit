@@ -1,0 +1,14 @@
+# A LuaLaTeX build. Its font loader keeps a cache under the home directory,
+# so this is the paper that fails when the container's user has no home it
+# can write: scripts/build_fixtures.sh also builds it as another user id.
+[project]
+main = "paper"
+content_dirs = []
+
+[build]
+engine = "lualatex"
+shell_escape = false
+bibtex = false
+
+[profile]
+name = "base"

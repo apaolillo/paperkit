@@ -35,6 +35,7 @@ def test_the_fixtures_are_there() -> None:
         "acmart",
         "ieee",
         "lncs",
+        "lualatex",
         "minimal",
         "typst-acm",
         "typst-ieee",
